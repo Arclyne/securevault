@@ -11,16 +11,19 @@ import mx.uv.fei.securevault.core.session.SessionClaims;
 
 final class InMemoryOrderStore implements OrderStore {
 
-    private final Optional<RequesterAccount> account;
+    private final Optional<SignerAccount> account;
     private final List<Long> requesterIds = new ArrayList<>();
     private final List<SealedOrder> orders = new ArrayList<>();
+    private final List<Long> authorizerIds = new ArrayList<>();
+    private final List<SignedDecision> decisions = new ArrayList<>();
+    private boolean decisionAccepted = true;
 
-    InMemoryOrderStore(Optional<RequesterAccount> account) {
+    InMemoryOrderStore(Optional<SignerAccount> account) {
         this.account = account;
     }
 
     @Override
-    public Optional<RequesterAccount> findRequester(Connection connection, SessionClaims session) {
+    public Optional<SignerAccount> findSigner(Connection connection, SessionClaims session) {
         return account;
     }
 
@@ -28,6 +31,28 @@ final class InMemoryOrderStore implements OrderStore {
     public void insert(Connection connection, long requesterId, SealedOrder order) {
         requesterIds.add(requesterId);
         orders.add(order);
+    }
+
+    @Override
+    public boolean recordDecision(Connection connection, long authorizerId, SignedDecision decision) {
+        if (decisionAccepted) {
+            authorizerIds.add(authorizerId);
+            decisions.add(decision);
+        }
+
+        return decisionAccepted;
+    }
+
+    void refuseDecisions() {
+        decisionAccepted = false;
+    }
+
+    List<Long> getAuthorizerIds() {
+        return new ArrayList<>(authorizerIds);
+    }
+
+    List<SignedDecision> getDecisions() {
+        return new ArrayList<>(decisions);
     }
 
     List<Long> getRequesterIds() {
