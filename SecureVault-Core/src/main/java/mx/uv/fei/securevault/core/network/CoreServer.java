@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLServerSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
+import mx.uv.fei.securevault.core.config.LineLimits;
 import mx.uv.fei.securevault.core.protocol.AuditTrail;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import mx.uv.fei.securevault.core.protocol.RequestHandlerFactory;
@@ -35,7 +36,8 @@ public final class CoreServer {
     private final SSLServerSocket serverSocket;
     private final ThreadPoolExecutor workers;
     private final RequestHandler requestHandler;
-    private final int maxLineBytes;
+    private final LineLimits lineLimits;
+    private final LargeLineGate largeLineGate;
     private final int requestTimeoutMillis;
     private final int connectionLifetimeMillis;
 
@@ -44,7 +46,8 @@ public final class CoreServer {
         this.workers = new ThreadPoolExecutor(config.getThreadCount(), config.getThreadCount(),
                 IDLE_THREAD_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()));
         this.requestHandler = RequestHandlerFactory.create(config, Clock.systemUTC(), auditTrail);
-        this.maxLineBytes = config.getMaxLineBytes();
+        this.lineLimits = config.getLineLimits();
+        this.largeLineGate = new LargeLineGate(config.getMaxLargeRequests(), LargeLineGate.DEFAULT_WAIT_MILLIS);
         this.requestTimeoutMillis = config.getRequestTimeoutMillis();
         this.connectionLifetimeMillis = config.getConnectionLifetimeMillis();
     }
@@ -103,7 +106,7 @@ public final class CoreServer {
 
     private void dispatch(Socket clientSocket) throws IOException {
         try {
-            workers.execute(new ClientConnectionHandler(clientSocket, requestHandler, maxLineBytes,
+            workers.execute(new ClientConnectionHandler(clientSocket, requestHandler, lineLimits, largeLineGate,
                     requestTimeoutMillis, connectionLifetimeMillis));
         } catch (RejectedExecutionException e) {
             log.warn(SATURATED_LOG, clientSocket.getRemoteSocketAddress());

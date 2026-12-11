@@ -14,7 +14,8 @@ public final class AppConfig {
     private final String keystorePath;
     private final Secret keystorePassword;
     private final int threadCount;
-    private final int maxLineBytes;
+    private final LineLimits lineLimits;
+    private final int maxLargeRequests;
     private final int requestTimeoutMillis;
     private final int connectionLifetimeMillis;
     private final String databaseUrl;
@@ -27,7 +28,8 @@ public final class AppConfig {
     private final String securityLogAnchorPath;
 
     public AppConfig(String serverHost, int serverPort, String keystorePath, Secret keystorePassword,
-                     int threadCount, int maxLineBytes, int requestTimeoutMillis, int connectionLifetimeMillis,
+                     int threadCount, LineLimits lineLimits, int maxLargeRequests, int requestTimeoutMillis,
+                     int connectionLifetimeMillis,
                      String databaseUrl, String databaseUser, Secret databasePassword,
                      AccessKeyId proxyAccessKeyId, SecretKey proxyKey, int proxyMaxClockSkewSeconds,
                      SecretKey securityLogKey, String securityLogAnchorPath) {
@@ -36,7 +38,8 @@ public final class AppConfig {
         this.keystorePath = keystorePath;
         this.keystorePassword = keystorePassword;
         this.threadCount = threadCount;
-        this.maxLineBytes = maxLineBytes;
+        this.lineLimits = lineLimits;
+        this.maxLargeRequests = maxLargeRequests;
         this.requestTimeoutMillis = requestTimeoutMillis;
         this.connectionLifetimeMillis = connectionLifetimeMillis;
         this.databaseUrl = databaseUrl;
@@ -77,8 +80,12 @@ public final class AppConfig {
         return threadCount;
     }
 
-    public int getMaxLineBytes() {
-        return maxLineBytes;
+    public LineLimits getLineLimits() {
+        return lineLimits;
+    }
+
+    public int getMaxLargeRequests() {
+        return maxLargeRequests;
     }
 
     public int getRequestTimeoutMillis() {

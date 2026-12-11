@@ -1,6 +1,7 @@
 package mx.uv.fei.securevault.core.network;
 
 
+import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.Socket;
@@ -8,6 +9,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
+import mx.uv.fei.securevault.core.config.LineLimits;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import mx.uv.fei.securevault.core.protocol.RequestOutcome;
 import org.slf4j.Logger;
@@ -24,15 +26,18 @@ public final class ClientConnectionHandler implements Runnable {
 
     private final Socket socket;
     private final RequestHandler requestHandler;
-    private final int maxLineBytes;
+    private final LineLimits lineLimits;
+    private final LargeLineGate largeLineGate;
     private final int requestTimeoutMillis;
     private final int connectionLifetimeMillis;
 
-    public ClientConnectionHandler(Socket socket, RequestHandler requestHandler, int maxLineBytes,
-                                   int requestTimeoutMillis, int connectionLifetimeMillis) {
+    public ClientConnectionHandler(Socket socket, RequestHandler requestHandler, LineLimits lineLimits,
+                                   LargeLineGate largeLineGate, int requestTimeoutMillis,
+                                   int connectionLifetimeMillis) {
         this.socket = socket;
         this.requestHandler = requestHandler;
-        this.maxLineBytes = maxLineBytes;
+        this.lineLimits = lineLimits;
+        this.largeLineGate = largeLineGate;
         this.requestTimeoutMillis = requestTimeoutMillis;
         this.connectionLifetimeMillis = connectionLifetimeMillis;
     }
@@ -54,14 +59,21 @@ public final class ClientConnectionHandler implements Runnable {
     private void serveRequests(Socket clientSocket, String sourceIp) throws IOException {
         DeadlineInputStream input = new DeadlineInputStream(clientSocket, requestTimeoutMillis,
                 connectionLifetimeMillis);
-        LineReader reader = new LineReader(input, maxLineBytes);
+        LargeLinePermit largeLinePermit = largeLineGate.newPermit();
+        LineReader reader = new LineReader(new BufferedInputStream(input), lineLimits, largeLinePermit);
         OutputStream output = clientSocket.getOutputStream();
         try {
             boolean connectionKept = true;
             while (connectionKept) {
                 input.startRequest();
-                connectionKept = answerNextRequest(reader, output, sourceIp);
+                try {
+                    connectionKept = answerNextRequest(reader, output, sourceIp);
+                } finally {
+                    largeLinePermit.release();
+                }
             }
+        } catch (LargeLineBusyException e) {
+            writeLine(output, requestHandler.rejectBusyFrame(e.getMessage(), sourceIp).getResponseLine());
         } catch (InvalidFrameException e) {
             writeLine(output, requestHandler.rejectInvalidFrame(e.getMessage(), sourceIp).getResponseLine());
         }

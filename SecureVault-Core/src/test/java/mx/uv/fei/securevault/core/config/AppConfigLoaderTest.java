@@ -28,6 +28,11 @@ public class AppConfigLoaderTest {
     private static final String VALID_KEYSTORE = "core.p12";
     private static final String VALID_THREADS = "8";
     private static final String VALID_MAX_LINE_BYTES = "4096";
+    private static final String VALID_LARGE_LINE_THRESHOLD = "1024";
+    private static final String VALID_MAX_LARGE_REQUESTS = "3";
+    private static final String THREAD_COUNT_LARGE_REQUESTS = "8";
+    private static final String ABOVE_THREAD_COUNT_LARGE_REQUESTS = "9";
+    private static final int MAXIMUM_MAX_LINE_BYTES = 8 * 1024 * 1024;
     private static final String VALID_REQUEST_TIMEOUT = "10";
     private static final int EXPECTED_REQUEST_TIMEOUT_MILLIS = 10000;
     private static final int DEFAULT_REQUEST_TIMEOUT_MILLIS = 30000;
@@ -106,7 +111,98 @@ public class AppConfigLoaderTest {
     public void load_ValidFile_ReadsMaxLineBytes() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(Integer.parseInt(VALID_MAX_LINE_BYTES), config.getMaxLineBytes());
+        assertEquals(Integer.parseInt(VALID_MAX_LINE_BYTES), config.getLineLimits().getMaxLineBytes());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsLargeLineThreshold() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(Integer.parseInt(VALID_LARGE_LINE_THRESHOLD), config.getLineLimits().getLargeLineThresholdBytes());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsMaxLargeRequests() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(Integer.parseInt(VALID_MAX_LARGE_REQUESTS), config.getMaxLargeRequests());
+    }
+
+    @Test
+    public void load_MissingMaxLineBytes_UsesThreeMebibytes() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.DEFAULT_MAX_LINE_BYTES, config.getLineLimits().getMaxLineBytes());
+    }
+
+    @Test
+    public void load_MissingLargeLineThreshold_UsesDefaultThreshold() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfigLoader.SERVER_LARGE_LINE_THRESHOLD_KEY);
+        properties.remove(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.DEFAULT_LARGE_LINE_THRESHOLD_BYTES,
+                config.getLineLimits().getLargeLineThresholdBytes());
+    }
+
+    @Test
+    public void load_MissingMaxLargeRequests_UsesDefaultMaxLargeRequests() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfigLoader.SERVER_MAX_LARGE_REQUESTS_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.DEFAULT_MAX_LARGE_REQUESTS, config.getMaxLargeRequests());
+    }
+
+    @Test
+    public void load_MaxLineBytesAtMaximum_ReadsMaxLineBytes() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.put(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY, String.valueOf(MAXIMUM_MAX_LINE_BYTES));
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(MAXIMUM_MAX_LINE_BYTES, config.getLineLimits().getMaxLineBytes());
+    }
+
+    @Test
+    public void load_MaxLineBytesAboveMaximum_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY, String.valueOf(MAXIMUM_MAX_LINE_BYTES + 1));
+    }
+
+    @Test
+    public void load_ThresholdEqualToMaxLineBytes_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.SERVER_LARGE_LINE_THRESHOLD_KEY, VALID_MAX_LINE_BYTES);
+    }
+
+    @Test
+    public void load_ZeroLargeLineThreshold_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.SERVER_LARGE_LINE_THRESHOLD_KEY, ZERO);
+    }
+
+    @Test
+    public void load_MaxLargeRequestsEqualToThreads_ReadsMaxLargeRequests() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.put(AppConfigLoader.SERVER_MAX_LARGE_REQUESTS_KEY, THREAD_COUNT_LARGE_REQUESTS);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(Integer.parseInt(VALID_THREADS), config.getMaxLargeRequests());
+    }
+
+    @Test
+    public void load_MaxLargeRequestsAboveThreads_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.SERVER_MAX_LARGE_REQUESTS_KEY, ABOVE_THREAD_COUNT_LARGE_REQUESTS);
+    }
+
+    @Test
+    public void load_ZeroMaxLargeRequests_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.SERVER_MAX_LARGE_REQUESTS_KEY, ZERO);
     }
 
     @Test
@@ -426,6 +522,8 @@ public class AppConfigLoaderTest {
         properties.put(AppConfigLoader.SERVER_KEYSTORE_KEY, VALID_KEYSTORE);
         properties.put(AppConfigLoader.SERVER_THREADS_KEY, VALID_THREADS);
         properties.put(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY, VALID_MAX_LINE_BYTES);
+        properties.put(AppConfigLoader.SERVER_LARGE_LINE_THRESHOLD_KEY, VALID_LARGE_LINE_THRESHOLD);
+        properties.put(AppConfigLoader.SERVER_MAX_LARGE_REQUESTS_KEY, VALID_MAX_LARGE_REQUESTS);
         properties.put(AppConfigLoader.SERVER_REQUEST_TIMEOUT_KEY, VALID_REQUEST_TIMEOUT);
         properties.put(AppConfigLoader.SERVER_CONNECTION_LIFETIME_KEY, VALID_CONNECTION_LIFETIME);
         properties.put(AppConfigLoader.DB_URL_KEY, VALID_URL);

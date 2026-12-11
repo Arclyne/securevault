@@ -171,6 +171,27 @@ public class RequestHandlerTest {
     }
 
     @Test
+    public void rejectBusyFrame_AnyDetail_ClosesConnection() {
+        RequestOutcome outcome = requestHandler.rejectBusyFrame(FRAME_DETAIL, SOURCE_IP);
+
+        assertFalse(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void rejectBusyFrame_AnyDetail_ReturnsInternalCode() {
+        JsonObject response = responseOf(requestHandler.rejectBusyFrame(FRAME_DETAIL, SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void rejectBusyFrame_AnyDetail_RecordsInternalRejection() {
+        requestHandler.rejectBusyFrame(FRAME_DETAIL, SOURCE_IP);
+
+        assertEquals(Collections.singletonList(ErrorCategory.INTERNAL), auditTrail.getCategories());
+    }
+
+    @Test
     public void handle_SignedPing_RecordsNothing() throws Exception {
         requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE), SOURCE_IP);
 
