@@ -13,4 +13,6 @@ interface OrderStore {
     Optional<RequesterAccount> findRequester(Connection connection, SessionClaims session) throws SQLException;
 
     void insert(Connection connection, long requesterId, SealedOrder order) throws SQLException, OrderRefusedException;
+
+    boolean recordDecision(Connection connection, long authorizerId, SignedDecision decision) throws SQLException;
 }
