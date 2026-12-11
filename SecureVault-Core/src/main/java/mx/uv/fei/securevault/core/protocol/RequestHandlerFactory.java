@@ -8,6 +8,7 @@ import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.order.OrderDecider;
 import mx.uv.fei.securevault.core.order.OrderIntake;
+import mx.uv.fei.securevault.core.order.OrderIntegrityAuditor;
 import mx.uv.fei.securevault.core.order.OrderReader;
 import mx.uv.fei.securevault.core.security.FieldCipher;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
@@ -55,7 +56,9 @@ public final class RequestHandlerFactory {
         handlers.put(Action.DECIDE_ORDER, new DecideOrderHandler(clock, new OrderDecider(connectionFactory, cipher,
                 verifier), confirmationStep, auditTrail));
         handlers.put(Action.LIST_AUDIT_LOG, new ListAuditLogHandler(audit.getViewer(), auditTrail));
-        handlers.put(Action.VERIFY_INTEGRITY, new VerifyIntegrityHandler(audit.getChecker()));
+        handlers.put(Action.VERIFY_INTEGRITY, new VerifyIntegrityHandler(audit.getChecker(),
+                new OrderIntegrityAuditor(connectionFactory, cipher, verifier),
+                new CorruptOrderRecorder(auditTrail, traceIdGenerator)));
 
         return new RequestHandler(proxyAuthenticator, replayGuard, sessionGate, new RequestDispatcher(handlers),
                 traceIdGenerator, auditTrail);
