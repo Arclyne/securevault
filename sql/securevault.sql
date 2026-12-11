@@ -96,12 +96,13 @@ INSERT INTO usuarios (usuario, rol_id, password_hash, password_sal, password_ite
     ('auditor1', 3, UNHEX('60FC96A7CB625D7A4256094A271F086491235F2FDB3168E58F75F478B13578D8'), UNHEX('53FC9AEDFE9ABC98515585116745A2D1'), 600000);
 
 DROP USER IF EXISTS 'securevault_app'@'localhost';
-CREATE USER 'securevault_app'@'localhost' IDENTIFIED BY RANDOM PASSWORD;
+DROP USER IF EXISTS 'securevault_app'@'127.0.0.1';
+CREATE USER 'securevault_app'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD REQUIRE SSL;
 
-GRANT SELECT ON securevault.roles TO 'securevault_app'@'localhost';
-GRANT SELECT ON securevault.usuarios TO 'securevault_app'@'localhost';
-GRANT UPDATE (password_hash, password_sal, password_iteraciones, llave_publica, totp_secreto_cifrado, totp_ultimo_paso, intentos_fallidos, bloqueado_hasta) ON securevault.usuarios TO 'securevault_app'@'localhost';
-GRANT SELECT, INSERT ON securevault.ordenes TO 'securevault_app'@'localhost';
-GRANT UPDATE (estado, autorizador_id, firma_autorizador, fecha_decision) ON securevault.ordenes TO 'securevault_app'@'localhost';
-GRANT SELECT, INSERT ON securevault.tokens_revocados TO 'securevault_app'@'localhost';
-GRANT SELECT, INSERT ON securevault.bitacora_seguridad TO 'securevault_app'@'localhost';
+GRANT SELECT ON securevault.roles TO 'securevault_app'@'127.0.0.1';
+GRANT SELECT ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
+GRANT UPDATE (password_hash, password_sal, password_iteraciones, llave_publica, totp_secreto_cifrado, totp_ultimo_paso, intentos_fallidos, bloqueado_hasta) ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON securevault.ordenes TO 'securevault_app'@'127.0.0.1';
+GRANT UPDATE (estado, autorizador_id, firma_autorizador, fecha_decision) ON securevault.ordenes TO 'securevault_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON securevault.tokens_revocados TO 'securevault_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON securevault.bitacora_seguridad TO 'securevault_app'@'127.0.0.1';

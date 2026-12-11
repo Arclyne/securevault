@@ -1,6 +1,6 @@
 # Base de datos SecureVault
 
-Se instala en la computadora del servidor (Core + MySQL). Requiere MySQL 8.0.18 o superior.
+Se instala en la computadora del servidor (Core + MySQL). Requiere MySQL 8.0.18 o superior. Probado con `skip_name_resolve = ON` y `require_secure_transport = ON`, la configuración de MySQL 8.4 de Homebrew.
 
 ## MySQL solo en localhost
 
@@ -18,6 +18,8 @@ Reiniciar MySQL después del cambio.
 ```
 mysql -u root -p < sql/securevault.sql
 ```
+
+Se corre desde la terminal, en la carpeta del repo. `mysql` sin `-h` entra por el socket local, que es como `root@localhost` puede conectarse cuando `skip_name_resolve` está activo.
 
 El script borra y vuelve a crear la base `securevault` y el usuario `securevault_app`. Al terminar imprime una tabla con la contraseña generada para `securevault_app` (columna `generated password`). Solo se muestra una vez: guardarla en la variable de entorno `SV_DB_PASSWORD` de la computadora del servidor. Si se pierde, volver a cargar el script.
 
@@ -47,6 +49,12 @@ Reglas dentro de la base:
 | `tokens_revocados` | SELECT, INSERT |
 | `bitacora_seguridad` | SELECT, INSERT |
 
+La cuenta es `'securevault_app'@'127.0.0.1'` con `REQUIRE SSL`: solo entra por TCP desde la misma computadora y con la conexión cifrada. El Core debe usar `127.0.0.1` (no `localhost`) en la URL JDBC:
+
+```
+jdbc:mysql://127.0.0.1:3306/securevault?sslMode=REQUIRED
+```
+
 No tiene DELETE en ninguna tabla, ni UPDATE en la bitácora, ni puede cambiar el rol de un usuario o los datos firmados de una orden.
 
 ## Usuarios de prueba
@@ -64,7 +72,14 @@ Contraseñas solo para la demostración. La llave pública se registra desde el 
 ## Comprobar permisos
 
 ```
-mysql -u securevault_app -p securevault -e "DELETE FROM bitacora_seguridad"
+mysql -h 127.0.0.1 -u securevault_app -p securevault -e "DELETE FROM bitacora_seguridad"
 ```
 
 Debe responder `DELETE command denied`.
+
+## IntelliJ (Database Explorer)
+
+Con `skip_name_resolve` activo, `root` en `localhost:3306` falla con `Host '127.0.0.1' is not allowed`, porque `root@localhost` solo vale por socket. En el data source de IntelliJ:
+
+- Para `root`: Connection type **Unix Socket**, socket `/tmp/mysql.sock` (Homebrew).
+- Para `securevault_app`: Connection type **default**, Host `127.0.0.1`, Port `3306`, y en la pestaña SSH/SSL activar **Use SSL** con modo `REQUIRE`.
