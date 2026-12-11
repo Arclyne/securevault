@@ -128,7 +128,7 @@ public class OrderInsertionDatabaseTest {
     }
 
     @Test
-    public void writeTo_FixedVector_StoresSignedCreatedAtInUtc() throws Exception {
+    public void writeTo_FixedVector_StoresCreatedAtInUtc() throws Exception {
         assertEquals(STORED_CREATED_AT, valueStoredBy(SQL_CREATED_AT));
     }
 

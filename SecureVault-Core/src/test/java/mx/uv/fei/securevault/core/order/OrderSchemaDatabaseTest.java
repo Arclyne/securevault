@@ -86,7 +86,7 @@ public class OrderSchemaDatabaseTest {
     private static final Instant CREATED_AT = Instant.parse("2026-12-11T17:00:00Z");
 
     private AppConfig config;
-    private DatabaseConnectionFactory connectionFactory;
+    private Connection connection;
     private long orderId;
 
     @BeforeEach
@@ -94,14 +94,21 @@ public class OrderSchemaDatabaseTest {
         String password = System.getenv(AppConfigLoader.DB_PASSWORD_VARIABLE);
         assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
         config = AppConfigLoader.load(CONFIG_FILE, TestEnvironment::readWithTestDefaults);
-        connectionFactory = new DatabaseConnectionFactory(config);
+        connection = new DatabaseConnectionFactory(config).open();
+        connection.setAutoCommit(false);
         orderId = insertOrder(UUID.randomUUID().toString());
     }
 
     @AfterEach
-    public void clearSecrets() {
-        if (config != null) {
-            config.clearSecrets();
+    public void discardChanges() throws SQLException {
+        try (Connection opened = connection) {
+            if (opened != null) {
+                opened.rollback();
+            }
+        } finally {
+            if (config != null) {
+                config.clearSecrets();
+            }
         }
     }
 
@@ -195,11 +202,10 @@ public class OrderSchemaDatabaseTest {
 
     private long insertOrder(String folio) throws SQLException {
         long id;
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_INSERT_ORDER,
-                     Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement statement = connection.prepareStatement(SQL_INSERT_ORDER,
+                Statement.RETURN_GENERATED_KEYS)) {
             statement.setString(FOLIO_PARAMETER, folio);
-            statement.setLong(REQUESTER_PARAMETER, seededUserId(connection));
+            statement.setLong(REQUESTER_PARAMETER, seededUserId());
             statement.setBytes(AMOUNT_PARAMETER, SEALED_VALUE);
             statement.setBytes(BENEFICIARY_PARAMETER, SEALED_VALUE);
             statement.setBytes(DESCRIPTION_PARAMETER, SEALED_VALUE);
@@ -215,7 +221,7 @@ public class OrderSchemaDatabaseTest {
         return id;
     }
 
-    private long seededUserId(Connection connection) throws SQLException {
+    private long seededUserId() throws SQLException {
         long id;
         try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_USER_ID)) {
             statement.setString(USERNAME_PARAMETER, SEEDED_USER);
@@ -229,8 +235,7 @@ public class OrderSchemaDatabaseTest {
     }
 
     private void insertDocument(DocumentRow row) throws SQLException {
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_INSERT_DOCUMENT)) {
+        try (PreparedStatement statement = connection.prepareStatement(SQL_INSERT_DOCUMENT)) {
             statement.setLong(ORDER_ID_PARAMETER, row.orderId);
             statement.setInt(INDEX_PARAMETER, row.index);
             statement.setBytes(NAME_PARAMETER, row.name);
@@ -242,8 +247,7 @@ public class OrderSchemaDatabaseTest {
 
     private int countDocuments() throws SQLException {
         int count;
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_COUNT_DOCUMENTS)) {
+        try (PreparedStatement statement = connection.prepareStatement(SQL_COUNT_DOCUMENTS)) {
             statement.setLong(ORDER_ID_PARAMETER, orderId);
             try (ResultSet result = statement.executeQuery()) {
                 requireRow(result);
@@ -255,16 +259,14 @@ public class OrderSchemaDatabaseTest {
     }
 
     private void deleteDocuments() throws SQLException {
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_DELETE_DOCUMENTS)) {
+        try (PreparedStatement statement = connection.prepareStatement(SQL_DELETE_DOCUMENTS)) {
             statement.setLong(ORDER_ID_PARAMETER, orderId);
             statement.executeUpdate();
         }
     }
 
     private void updateById(String sql, String newValue) throws SQLException {
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(NEW_VALUE_PARAMETER, newValue);
             statement.setLong(UPDATED_ID_PARAMETER, orderId);
             statement.executeUpdate();

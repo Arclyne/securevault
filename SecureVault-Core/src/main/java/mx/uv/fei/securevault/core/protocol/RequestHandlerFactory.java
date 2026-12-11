@@ -6,8 +6,8 @@ import java.util.EnumMap;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
-import mx.uv.fei.securevault.core.order.CreationWindow;
 import mx.uv.fei.securevault.core.order.OrderIntake;
+import mx.uv.fei.securevault.core.order.OrderReader;
 import mx.uv.fei.securevault.core.security.FieldCipher;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
@@ -41,11 +41,15 @@ public final class RequestHandlerFactory {
         FieldCipher cipher = new FieldCipher(config.getDataKey());
         handlers.put(Action.LOGIN, new LoginHandler(loginServiceFor(users, cipher, clock), tokenCodec, auditTrail));
         handlers.put(Action.LOGOUT, new LogoutHandler(revocations, auditTrail));
-        handlers.put(Action.CREATE_ORDER, new CreateOrderHandler(new CreationWindow(clock,
-                CreationWindow.DEFAULT_TOLERANCE), new OrderIntake(cipher, new SignatureVerifier()), auditTrail));
+        SignatureVerifier verifier = new SignatureVerifier();
+        handlers.put(Action.CREATE_ORDER, new CreateOrderHandler(clock, new OrderIntake(cipher, verifier), auditTrail));
+        OrderReader orders = new OrderReader(connectionFactory, cipher, verifier);
+        TraceIdGenerator traceIdGenerator = new TraceIdGenerator();
+        handlers.put(Action.LIST_PENDING_ORDERS, new ListPendingOrdersHandler(orders, auditTrail, traceIdGenerator));
+        handlers.put(Action.GET_ORDER, new GetOrderHandler(orders));
 
         return new RequestHandler(proxyAuthenticator, replayGuard, sessionGate, new RequestDispatcher(handlers),
-                new TraceIdGenerator(), auditTrail);
+                traceIdGenerator, auditTrail);
     }
 
     private static LoginService loginServiceFor(UserRepository users, FieldCipher cipher, Clock clock) {

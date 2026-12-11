@@ -25,4 +25,6 @@ public interface AuditTrail {
             throws AuditFailureException, OrderRefusedException;
 
     void orderRejected(String sourceIp, OrderRejection rejection, String traceId) throws AuditFailureException;
+
+    void orderTampered(String sourceIp, TamperingReport report, String traceId) throws AuditFailureException;
 }

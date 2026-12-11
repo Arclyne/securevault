@@ -2,13 +2,14 @@ package mx.uv.fei.securevault.core.protocol;
 
 
 import java.security.GeneralSecurityException;
+import java.time.Clock;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
 
 import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.core.domain.Folio;
-import mx.uv.fei.securevault.core.order.CreationWindow;
+import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 import mx.uv.fei.securevault.core.order.OrderIntake;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
@@ -28,12 +29,12 @@ public final class CreateOrderHandler implements ActionHandler {
     private static final Map<OrderRefusal, SessionProblem> SESSION_PROBLEMS = sessionProblems();
 
     private final CreateOrderParser parser = new CreateOrderParser();
-    private final CreationWindow window;
+    private final Clock clock;
     private final OrderIntake intake;
     private final AuditTrail auditTrail;
 
-    public CreateOrderHandler(CreationWindow window, OrderIntake intake, AuditTrail auditTrail) {
-        this.window = window;
+    public CreateOrderHandler(Clock clock, OrderIntake intake, AuditTrail auditTrail) {
+        this.clock = clock;
         this.intake = intake;
         this.auditTrail = auditTrail;
     }
@@ -42,12 +43,8 @@ public final class CreateOrderHandler implements ActionHandler {
     public JsonObject handle(JsonObject request, RequestContext context) throws RequestRejectedException {
         SessionClaims session = context.getSession().orElseThrow(
                 () -> new RequestRejectedException(ErrorCategory.INTERNAL, MISSING_SESSION_MESSAGE));
-        SignedOrder order = parser.parse(request);
+        SignedOrder order = parser.parse(request, OrderTimestamp.at(clock.instant()));
         Folio folio = order.getOrder().getFolio();
-        if (!window.admits(order.getOrder().getCreatedAt())) {
-            throw new OrderRejectedException(new OrderRejection(session.getUsername(), folio,
-                    OrderRefusal.CREATED_AT_OUT_OF_RANGE));
-        }
         store(context.getSourceIp(), session, prepare(order, session));
         JsonObject payload = new JsonObject();
         payload.addProperty(ResponseFactory.MESSAGE_FIELD, ORDER_CREATED_MESSAGE);

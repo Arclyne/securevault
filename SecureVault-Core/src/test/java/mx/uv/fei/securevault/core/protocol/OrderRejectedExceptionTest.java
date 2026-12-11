@@ -23,11 +23,6 @@ public class OrderRejectedExceptionTest {
     }
 
     @Test
-    public void getCategory_CreatedAtOutOfRange_IsInvalidInput() {
-        assertEquals(ErrorCategory.INVALID_INPUT, rejectedFor(OrderRefusal.CREATED_AT_OUT_OF_RANGE).getCategory());
-    }
-
-    @Test
     public void getCategory_DuplicateFolio_IsInvalidInput() {
         assertEquals(ErrorCategory.INVALID_INPUT, rejectedFor(OrderRefusal.DUPLICATE_FOLIO).getCategory());
     }

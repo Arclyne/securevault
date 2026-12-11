@@ -1,7 +1,6 @@
 package mx.uv.fei.securevault.core.domain;
 
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -66,7 +65,7 @@ public final class SupportingDocuments {
     }
 
     private static String comparableNameOf(SupportingDocument document) {
-        return Normalizer.normalize(document.getName().getValue(), Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+        return CanonicalText.normalize(document.getName().getValue()).toLowerCase(Locale.ROOT);
     }
 
     public List<SupportingDocument> asList() {

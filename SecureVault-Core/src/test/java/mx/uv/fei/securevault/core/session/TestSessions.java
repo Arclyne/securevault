@@ -27,6 +27,11 @@ public final class TestSessions {
         return new TokenCodec(TestSecretKeys.tokenKey(), clock);
     }
 
+    public static SessionClaims authorizerClaims(Instant issuedAt) {
+        return new SessionClaims(InMemoryCredentialStore.AUTHORIZER_ID, AUTHORIZER.getUsername(), Role.AUTHORIZER,
+                UUID.randomUUID().toString(), issuedAt, issuedAt.plus(TokenCodec.LIFETIME));
+    }
+
     public static SessionClaims operatorClaims(Instant issuedAt) {
         return new SessionClaims(OPERATOR_ID, OPERATOR.getUsername(), Role.OPERATOR, UUID.randomUUID().toString(),
                 issuedAt, issuedAt.plus(TokenCodec.LIFETIME));

@@ -14,6 +14,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
+import mx.uv.fei.securevault.core.order.OrderTampering;
+import mx.uv.fei.securevault.core.order.TestOrders;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.TestHashers;
 import mx.uv.fei.securevault.core.security.TestTotp;
@@ -458,6 +460,101 @@ public class RequestHandlerTest {
     }
 
     @Test
+    public void handle_GetOrderWithOperatorToken_ReturnsPermissionCode() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.OPERATOR), FIRST_NONCE);
+
+        JsonObject response = responseOf(stubbedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.PERMISSION.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_ListPendingOrdersWithOperatorToken_ReturnsPermissionCode() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+        String line = signedLine(actionBody(Action.LIST_PENDING_ORDERS, TestSessions.OPERATOR), FIRST_NONCE);
+
+        JsonObject response = responseOf(stubbedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.PERMISSION.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_ListPendingOrdersWithAuthorizerToken_ReachesHandler() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+        String line = signedLine(actionBody(Action.LIST_PENDING_ORDERS, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        JsonObject response = responseOf(stubbedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(ResponseFactory.STATUS_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_GetOrderWithAuthorizerToken_ReachesHandler() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        JsonObject response = responseOf(stubbedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(ResponseFactory.STATUS_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_TamperedOrder_ClosesConnection() throws Exception {
+        RequestHandler tamperedHandler = handlerWithActions(new RecordingAuditTrail(), LARGE_NONCE_CAP,
+                TestHandlers.tamperedOrders());
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        RequestOutcome outcome = tamperedHandler.handle(line, SOURCE_IP);
+
+        assertFalse(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_TamperedOrderNotAudited_ReturnsInternalCode() throws Exception {
+        RequestHandler tamperedHandler = handlerWithActions(new FailingAuditTrail(), LARGE_NONCE_CAP,
+                TestHandlers.tamperedOrders());
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        JsonObject response = responseOf(tamperedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_TamperedOrderNotAudited_ClosesConnection() throws Exception {
+        RequestHandler tamperedHandler = handlerWithActions(new FailingAuditTrail(), LARGE_NONCE_CAP,
+                TestHandlers.tamperedOrders());
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        RequestOutcome outcome = tamperedHandler.handle(line, SOURCE_IP);
+
+        assertFalse(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_TamperedOrder_ReturnsIntegrityCode() throws Exception {
+        RequestHandler tamperedHandler = handlerWithActions(new RecordingAuditTrail(), LARGE_NONCE_CAP,
+                TestHandlers.tamperedOrders());
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        JsonObject response = responseOf(tamperedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_TamperedOrder_AuditsTampering() throws Exception {
+        RecordingAuditTrail trail = new RecordingAuditTrail();
+        RequestHandler tamperedHandler = handlerWithActions(trail, LARGE_NONCE_CAP, TestHandlers.tamperedOrders());
+        String line = signedLine(actionBody(Action.GET_ORDER, TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        tamperedHandler.handle(line, SOURCE_IP);
+
+        assertEquals(OrderTampering.INVALID_SIGNATURE, trail.getTamperings().get(0).getTampering());
+    }
+
+    @Test
     public void handle_OrderWithoutPublicKey_AuditsOrderRejection() throws Exception {
         RecordingAuditTrail trail = new RecordingAuditTrail();
         RequestHandler refusingHandler = orderRefusingHandler(trail, OrderRefusal.PUBLIC_KEY_UNAVAILABLE);
@@ -466,6 +563,15 @@ public class RequestHandlerTest {
         refusingHandler.handle(line, SOURCE_IP);
 
         assertEquals(OrderRefusal.PUBLIC_KEY_UNAVAILABLE, trail.getOrderRejections().get(0).getReason());
+    }
+
+    private static String actionBody(Action action, AccountSummary account) throws Exception {
+        JsonObject body = new JsonObject();
+        body.addProperty(ActionParser.ACTION_FIELD, action.getProtocolValue());
+        body.addProperty(CreateOrderParser.FOLIO_FIELD, TestOrders.FOLIO);
+        body.addProperty(SessionGate.TOKEN_FIELD, sessionCodec().issue(account).getToken().getValue());
+
+        return body.toString();
     }
 
     private static String createOrderBody(AccountSummary account) throws Exception {
@@ -497,6 +603,8 @@ public class RequestHandlerTest {
                 TestTotp.secondFactor(), clock), codec, trail));
         handlers.put(Action.LOGOUT, new LogoutHandler(revocations, trail));
         handlers.put(Action.CREATE_ORDER, (request, context) -> new JsonObject());
+        handlers.put(Action.LIST_PENDING_ORDERS, (request, context) -> new JsonObject());
+        handlers.put(Action.GET_ORDER, (request, context) -> new JsonObject());
         SessionGate sessionGate = new SessionGate(new SessionAuthenticator(codec, revocations, accounts));
 
         return new RequestHandler(new ProxyAuthenticator(TestProxySigner.keyId(),

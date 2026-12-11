@@ -14,12 +14,14 @@ import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
+import mx.uv.fei.securevault.core.order.OrderTampering;
 import mx.uv.fei.securevault.core.order.RecordingOrderWrite;
 import mx.uv.fei.securevault.core.protocol.Action;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.OrderRejection;
 import mx.uv.fei.securevault.core.protocol.PermissionDenial;
 import mx.uv.fei.securevault.core.protocol.SessionRejection;
+import mx.uv.fei.securevault.core.protocol.TamperingReport;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 import mx.uv.fei.securevault.core.session.SessionFailure;
 import mx.uv.fei.securevault.core.session.SessionProblem;
@@ -43,6 +45,8 @@ public class AuditLogTest {
     private static final String ORDER_CREATED_DETAIL = "folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
     private static final String ORDER_REJECTED_DETAIL =
             "reason=INVALID_SIGNATURE folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d traceId=0A1B2C3D";
+    private static final String ORDER_TAMPERED_DETAIL =
+            "reason=DOCUMENT_HASH_MISMATCH folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d traceId=0A1B2C3D";
     private static final int NO_ENTRIES = 0;
 
     private RecordingAuditAppender appender;
@@ -106,6 +110,34 @@ public class AuditLogTest {
         attemptOrder(refusedWrite());
 
         assertEquals(NO_ENTRIES, appender.entryCount());
+    }
+
+    @Test
+    public void orderTampered_HashMismatch_UsesOrderTamperedAction() throws Exception {
+        auditLog.orderTampered(TestAuditEntries.SOURCE_IP, hashTampering(), TRACE_ID);
+
+        assertEquals(AuditAction.ORDER_TAMPERED.getDatabaseValue(), appender.onlyEntry().getAction());
+    }
+
+    @Test
+    public void orderTampered_HashMismatch_IsFailure() throws Exception {
+        auditLog.orderTampered(TestAuditEntries.SOURCE_IP, hashTampering(), TRACE_ID);
+
+        assertEquals(AuditResult.FAILURE.getDatabaseValue(), appender.onlyEntry().getResult());
+    }
+
+    @Test
+    public void orderTampered_HashMismatch_RecordsReasonFolioAndTrace() throws Exception {
+        auditLog.orderTampered(TestAuditEntries.SOURCE_IP, hashTampering(), TRACE_ID);
+
+        assertEquals(ORDER_TAMPERED_DETAIL, appender.onlyEntry().getDetail());
+    }
+
+    @Test
+    public void orderTampered_HashMismatch_RecordsViewer() throws Exception {
+        auditLog.orderTampered(TestAuditEntries.SOURCE_IP, hashTampering(), TRACE_ID);
+
+        assertEquals(Optional.of(USER), appender.onlyEntry().getUser());
     }
 
     @Test
@@ -270,6 +302,10 @@ public class AuditLogTest {
 
     private static RecordingOrderWrite refusedWrite() {
         return new RecordingOrderWrite(Folio.of(FOLIO), Optional.of(OrderRefusal.INVALID_SIGNATURE));
+    }
+
+    private static TamperingReport hashTampering() {
+        return new TamperingReport(Username.of(USER), FOLIO, OrderTampering.DOCUMENT_HASH_MISMATCH);
     }
 
     private static OrderRejection signatureRejection() {

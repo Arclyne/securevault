@@ -14,10 +14,12 @@ import mx.uv.fei.securevault.core.domain.Beneficiary;
 import mx.uv.fei.securevault.core.domain.Description;
 import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.OrderSignature;
+import mx.uv.fei.securevault.core.domain.OrderStatus;
 import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 import mx.uv.fei.securevault.core.domain.SupportingDocument;
 import mx.uv.fei.securevault.core.domain.SupportingDocuments;
 import mx.uv.fei.securevault.core.domain.TestDocuments;
+import mx.uv.fei.securevault.core.domain.Username;
 
 
 public final class TestOrders {
@@ -27,11 +29,14 @@ public final class TestOrders {
     public static final String BENEFICIARY = "Jos\u00e9 P\u00e9rez";
     public static final String DESCRIPTION = "Pago de factura 12\nmarzo";
     public static final String CREATED_AT = "2026-12-11T17:00:00.000Z";
+    public static final String REQUESTER = "operador1";
     public static final String FIXED_SIGNATURE =
-            "gDYvFO5A2qMDKrmkYVWoyNdWpYFWP6TFnxiNv5w2i2aYnMUahjLyQmRcX7f/TMHlnXw7C1H7fi2Xr/a36G70vU"
-            + "Qfw2MgyMxoMmiSCo8SM8d6FeWTd1VHAVXQJg2UYBif4OqC6qnGk+kvAplYFTq/hkAVF0k4c4E/wPX5gwdV7FQ0"
-            + "2RZJlnbTeQmo6PhLmPi/cZpeWe8wzsa3EuycNBJGk37XiFxxA3wpippey+Qk/DtPpDHCG9Hblt1sZ45ecVDhc2"
-            + "G+ARB6BWdDzE3yACWQBJx3VtOwx9N1MCI7rAiC/QhVeOpGjJnpakGtXFPJB+wuPJHUv0WqzSyyULABovyxqw==";
+            "t0e5As10kigKsrbr9maK0x/WCXItHJeRwkTRkiloMa5xCU4/8jGnogltug4LXtZR2boI7O+G8jBCQcnQ80VXyz"
+            + "0+KiT17vFfi5rLQKHE71yZ71f4teV9J+4FR1veXsWn5MG8IXb56UE7zuLZWSID42Sgm3pP6YEPKpWquR88suX3"
+            + "4AAcu4vBamEnepcRup1lhZ3S6s5oxH9tnmQTnF01huqIYoy3H9vUBSzCEpu2B+FUEKAKO8vLpyXZxiXRd4gdoQ"
+            + "CZZ+3ZcDbig7V5c77S+6pVCUTZWSQWNIepSD8vOHG6/YVXZo1Y07psNOk7xFIhXuJD10CSdFN8YE4azJh/xa8/"
+            + "kGw0iApqkePE53KBP5r4vjcqa2T7Q19wIM9wT1h3aaShftT8sfFPJbpzVZ9HJSEYzamVH9O+poru37Zkp5f3kN"
+            + "4jo8FOBSBQXsCbR9PfVS4A+Bf35lR9F0u4iwQqdbppA8Ck0bOh6vuunE4Dnhk+PxWIIykN9DQyLytcROnV";
     private static final String CERTIFICATE_RESOURCE = "/certificates/operador1.cer";
     private static final String CERTIFICATE_TYPE = "X.509";
 
@@ -54,6 +59,18 @@ public final class TestOrders {
 
     public static OrderSignature fixedSignature() {
         return OrderSignature.of(Base64.getDecoder().decode(FIXED_SIGNATURE));
+    }
+
+    public static OpenedOrder opened() throws IOException, GeneralSecurityException {
+        SignedOrder signed = fixedVector();
+
+        return new OpenedOrder(signed.getOrder(), Username.of(REQUESTER), OrderStatus.PENDING, signed.getSignature(),
+                certificateKey().getEncoded());
+    }
+
+    public static OrderSummary summary(String folio) {
+        return new OrderSummary(Folio.of(folio), Username.of(REQUESTER), Amount.of(AMOUNT),
+                OrderTimestamp.of(CREATED_AT));
     }
 
     public static PublicKey certificateKey() throws IOException, GeneralSecurityException {

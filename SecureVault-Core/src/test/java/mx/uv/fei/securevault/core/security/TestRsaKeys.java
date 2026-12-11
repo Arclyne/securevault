@@ -14,7 +14,7 @@ import java.security.spec.RSAPublicKeySpec;
 
 public final class TestRsaKeys {
 
-    public static final int KEY_BITS = 2048;
+    public static final int KEY_BITS = 3072;
     private static final String ALGORITHM = "RSA";
     private static final String SIGNATURE_ALGORITHM = "SHA256withRSA";
     private static final int LOWEST_BIT = 0;

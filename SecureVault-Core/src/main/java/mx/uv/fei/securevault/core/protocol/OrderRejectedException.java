@@ -41,7 +41,6 @@ public final class OrderRejectedException extends RequestRejectedException {
 
     private static Map<OrderRefusal, ErrorCategory> categories() {
         Map<OrderRefusal, ErrorCategory> categories = new EnumMap<>(OrderRefusal.class);
-        categories.put(OrderRefusal.CREATED_AT_OUT_OF_RANGE, ErrorCategory.INVALID_INPUT);
         categories.put(OrderRefusal.DUPLICATE_FOLIO, ErrorCategory.INVALID_INPUT);
         categories.put(OrderRefusal.INVALID_SIGNATURE, ErrorCategory.INTEGRITY);
 

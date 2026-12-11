@@ -20,6 +20,8 @@ public class ActionTest {
     private static final String UNKNOWN_VALUE = "DELETE_ALL";
     private static final String LOGOUT_VALUE = "LOGOUT";
     private static final String CREATE_ORDER_VALUE = "CREATE_ORDER";
+    private static final String LIST_PENDING_ORDERS_VALUE = "LIST_PENDING_ORDERS";
+    private static final String GET_ORDER_VALUE = "GET_ORDER";
 
     @Test
     public void fromProtocolValue_KnownValue_ReturnsAction() {
@@ -40,6 +42,50 @@ public class ActionTest {
         Action action = Action.fromProtocolValue(CREATE_ORDER_VALUE).get();
 
         assertEquals(Action.CREATE_ORDER, action);
+    }
+
+    @Test
+    public void fromProtocolValue_ListPendingOrders_ReturnsListPendingOrders() {
+        Action action = Action.fromProtocolValue(LIST_PENDING_ORDERS_VALUE).get();
+
+        assertEquals(Action.LIST_PENDING_ORDERS, action);
+    }
+
+    @Test
+    public void fromProtocolValue_GetOrder_ReturnsGetOrder() {
+        Action action = Action.fromProtocolValue(GET_ORDER_VALUE).get();
+
+        assertEquals(Action.GET_ORDER, action);
+    }
+
+    @Test
+    public void getAccess_ListPendingOrders_AllowsAuthorizer() {
+        assertTrue(Action.LIST_PENDING_ORDERS.getAccess().allows(Role.AUTHORIZER));
+    }
+
+    @Test
+    public void getAccess_ListPendingOrders_DeniesOperator() {
+        assertFalse(Action.LIST_PENDING_ORDERS.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_ListPendingOrders_DeniesAuditor() {
+        assertFalse(Action.LIST_PENDING_ORDERS.getAccess().allows(Role.AUDITOR));
+    }
+
+    @Test
+    public void getAccess_GetOrder_AllowsAuthorizer() {
+        assertTrue(Action.GET_ORDER.getAccess().allows(Role.AUTHORIZER));
+    }
+
+    @Test
+    public void getAccess_GetOrder_DeniesOperator() {
+        assertFalse(Action.GET_ORDER.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_GetOrder_DeniesAuditor() {
+        assertFalse(Action.GET_ORDER.getAccess().allows(Role.AUDITOR));
     }
 
     @Test

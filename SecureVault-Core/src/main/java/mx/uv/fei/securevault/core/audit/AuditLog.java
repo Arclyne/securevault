@@ -18,6 +18,7 @@ import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
 import mx.uv.fei.securevault.core.protocol.OrderRejection;
 import mx.uv.fei.securevault.core.protocol.PermissionDenial;
 import mx.uv.fei.securevault.core.protocol.SessionRejection;
+import mx.uv.fei.securevault.core.protocol.TamperingReport;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 import mx.uv.fei.securevault.core.session.SessionFailure;
 
@@ -114,6 +115,15 @@ public final class AuditLog implements AuditTrail {
         append(new AuditLogEntry(clock.instant(), Optional.of(rejection.getUsername().getValue()), sourceIp,
                 AuditAction.ORDER_REJECTED, AuditResult.DENIED,
                 REASON_LABEL + rejection.getReason() + FIELD_SEPARATOR + FOLIO_LABEL + rejection.getFolio().getValue()
+                        + TRACE_ID_LABEL + traceId));
+    }
+
+    @Override
+    public void orderTampered(String sourceIp, TamperingReport report, String traceId)
+            throws AuditFailureException {
+        append(new AuditLogEntry(clock.instant(), Optional.of(report.getViewer().getValue()), sourceIp,
+                AuditAction.ORDER_TAMPERED, AuditResult.FAILURE,
+                REASON_LABEL + report.getTampering() + FIELD_SEPARATOR + FOLIO_LABEL + report.getFolio()
                         + TRACE_ID_LABEL + traceId));
     }
 

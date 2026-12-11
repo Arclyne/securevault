@@ -10,7 +10,9 @@ public enum Action {
     PING("PING", Access.open()),
     LOGIN("LOGIN", Access.open()),
     LOGOUT("LOGOUT", Access.anyRole()),
-    CREATE_ORDER("CREATE_ORDER", Access.onlyFor(Role.OPERATOR));
+    CREATE_ORDER("CREATE_ORDER", Access.onlyFor(Role.OPERATOR)),
+    LIST_PENDING_ORDERS("LIST_PENDING_ORDERS", Access.onlyFor(Role.AUTHORIZER)),
+    GET_ORDER("GET_ORDER", Access.onlyFor(Role.AUTHORIZER));
 
     private final String protocolValue;
     private final Access access;

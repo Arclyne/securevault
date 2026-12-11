@@ -56,6 +56,12 @@ final class FailingAuditTrail implements AuditTrail {
         throw failure();
     }
 
+    @Override
+    public void orderTampered(String sourceIp, TamperingReport report, String traceId)
+            throws AuditFailureException {
+        throw failure();
+    }
+
     private AuditFailureException failure() {
         return new AuditFailureException(FAILURE_MESSAGE, new SQLException(FAILURE_MESSAGE));
     }

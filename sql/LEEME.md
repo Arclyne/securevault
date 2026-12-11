@@ -41,6 +41,8 @@ mysql -u root -p < sql/migraciones/003-sin-update-llave-publica.sql
 
 La 002 borra las columnas de documento de `ordenes`, así que se detiene sin cambiar nada si ya hay órdenes guardadas; en ese caso se recarga `securevault.sql` completo. Se puede volver a correr: lo que ya está aplicado lo salta. La 003 también se puede repetir, pero usa `REVOKE IF EXISTS`, que pide MySQL 8.0.30 o superior.
 
+El cambio al texto que firma el operador (`folio|monto|beneficiario|descripcion|hashes`, sin `createdAt` ni nombres de documento) no tiene migración: no cambia las tablas, pero las órdenes firmadas con el formato anterior ya no se verifican y el Core las reporta como alteradas. Si la base tiene órdenes de antes de ese cambio, se recarga `securevault.sql` completo.
+
 ## Tablas
 
 | Tabla | Contenido |
@@ -114,12 +116,12 @@ mysql -u root -p < sql/totp-usuarios.sql
 
 ## Llaves públicas
 
-El operador firma cada orden con SHA256withRSA y el autorizador firma su dictamen. La llave privada de cada usuario vive solo en su keystore PKCS12 (`<usuario>.p12`), en la computadora del cliente. El Core guarda la llave pública en `usuarios.llave_publica` y verifica las firmas con ella. Acepta llaves RSA de 2048 a 4096 bits.
+El operador firma cada orden con SHA256withRSA y el autorizador firma su dictamen. La llave privada de cada usuario vive solo en su keystore PKCS12 (`<usuario>.p12`), en la computadora del cliente. El Core guarda la llave pública en `usuarios.llave_publica` y verifica las firmas con ella. El cliente usa llaves RSA de 3072 bits; el Core acepta de 2048 a 4096.
 
 Por cada operador y autorizador, en la computadora del cliente (keytool pide la contraseña del keystore; no se escribe en la línea de comandos):
 
 ```
-keytool -genkeypair -alias operador1 -keyalg RSA -keysize 2048 -sigalg SHA256withRSA -dname "CN=operador1, OU=SecureVault" -validity 365 -storetype PKCS12 -keystore operador1.p12
+keytool -genkeypair -alias operador1 -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -dname "CN=operador1, OU=SecureVault" -validity 365 -storetype PKCS12 -keystore operador1.p12
 keytool -exportcert -alias operador1 -storetype PKCS12 -keystore operador1.p12 -file operador1.cer
 ```
 

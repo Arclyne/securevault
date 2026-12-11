@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.util.Optional;
 
 import mx.uv.fei.securevault.core.domain.Folio;
+import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 
 
 public final class RecordingOrderWrite implements OrderWrite {
@@ -21,6 +22,11 @@ public final class RecordingOrderWrite implements OrderWrite {
     @Override
     public Folio getFolio() {
         return folio;
+    }
+
+    @Override
+    public OrderTimestamp getCreatedAt() {
+        return OrderTimestamp.of(TestOrders.CREATED_AT);
     }
 
     @Override

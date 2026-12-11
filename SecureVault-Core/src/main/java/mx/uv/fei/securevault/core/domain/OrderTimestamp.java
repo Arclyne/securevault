@@ -40,6 +40,10 @@ public final class OrderTimestamp {
         return new OrderTimestamp(value, dateTime.toInstant(ZoneOffset.UTC));
     }
 
+    public static OrderTimestamp at(Instant instant) {
+        return of(FORMAT.format(LocalDateTime.ofInstant(instant, ZoneOffset.UTC)));
+    }
+
     public String getValue() {
         return value;
     }

@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.domain.Folio;
+import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 import mx.uv.fei.securevault.core.security.PublicKeyReader;
 import mx.uv.fei.securevault.core.security.SignatureVerifier;
 import mx.uv.fei.securevault.core.session.SessionClaims;
@@ -29,6 +30,11 @@ final class OrderInsertion implements OrderWrite {
     @Override
     public Folio getFolio() {
         return order.getSigned().getOrder().getFolio();
+    }
+
+    @Override
+    public OrderTimestamp getCreatedAt() {
+        return order.getSigned().getOrder().getCreatedAt();
     }
 
     @Override

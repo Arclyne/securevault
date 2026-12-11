@@ -26,7 +26,6 @@ final class TestOrderRequests {
         request.addProperty(CreateOrderParser.AMOUNT_FIELD, TestOrders.AMOUNT);
         request.addProperty(CreateOrderParser.BENEFICIARY_FIELD, order.getBeneficiary().getValue());
         request.addProperty(CreateOrderParser.DESCRIPTION_FIELD, order.getDescription().getValue());
-        request.addProperty(CreateOrderParser.CREATED_AT_FIELD, order.getCreatedAt().getValue());
         JsonArray documents = new JsonArray();
         for (SupportingDocument document : order.getDocuments().asList()) {
             documents.add(documentFor(document.getName().getValue(), document.getContent()));

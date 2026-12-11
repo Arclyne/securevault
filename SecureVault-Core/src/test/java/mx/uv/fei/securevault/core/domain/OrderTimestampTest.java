@@ -14,6 +14,8 @@ public class OrderTimestampTest {
     private static final String VALID = "2026-12-11T17:00:00.123Z";
     private static final Instant VALID_INSTANT = Instant.parse("2026-12-11T17:00:00.123Z");
     private static final String LEAP_DAY = "2028-02-29T00:00:00.000Z";
+    private static final Instant SUB_MILLISECOND_INSTANT = Instant.parse("2026-12-11T17:00:00.123456Z");
+    private static final Instant BEFORE_YEAR_THOUSAND = Instant.parse("0999-12-31T23:59:59Z");
 
     @Test
     public void of_UtcWithMilliseconds_KeepsValue() {
@@ -23,6 +25,26 @@ public class OrderTimestampTest {
     @Test
     public void of_UtcWithMilliseconds_ReadsInstant() {
         assertEquals(VALID_INSTANT, OrderTimestamp.of(VALID).getInstant());
+    }
+
+    @Test
+    public void at_InstantWithMilliseconds_FormatsUtcValue() {
+        assertEquals(VALID, OrderTimestamp.at(VALID_INSTANT).getValue());
+    }
+
+    @Test
+    public void at_InstantWithMilliseconds_KeepsInstant() {
+        assertEquals(VALID_INSTANT, OrderTimestamp.at(VALID_INSTANT).getInstant());
+    }
+
+    @Test
+    public void at_SubMillisecondInstant_TruncatesToMilliseconds() {
+        assertEquals(VALID, OrderTimestamp.at(SUB_MILLISECOND_INSTANT).getValue());
+    }
+
+    @Test
+    public void at_InstantBeforeYearThousand_ThrowsIllegalArgument() {
+        assertThrows(IllegalArgumentException.class, () -> OrderTimestamp.at(BEFORE_YEAR_THOUSAND));
     }
 
     @Test

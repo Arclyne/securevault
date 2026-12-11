@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 
 import mx.uv.fei.securevault.core.domain.Folio;
+import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
@@ -24,7 +25,9 @@ public final class RecordingAuditTrail implements AuditTrail {
     private final List<PermissionDenial> permissionDenials = Collections.synchronizedList(new ArrayList<>());
     private final List<SessionClaims> logouts = Collections.synchronizedList(new ArrayList<>());
     private final List<Folio> storedOrders = Collections.synchronizedList(new ArrayList<>());
+    private final List<OrderTimestamp> storedCreatedAts = Collections.synchronizedList(new ArrayList<>());
     private final List<OrderRejection> orderRejections = Collections.synchronizedList(new ArrayList<>());
+    private final List<TamperingReport> tamperings = Collections.synchronizedList(new ArrayList<>());
     private Optional<OrderRefusal> refusal = Optional.empty();
 
     @Override
@@ -69,6 +72,7 @@ public final class RecordingAuditTrail implements AuditTrail {
             throw new OrderRefusedException(refusal.get());
         }
         storedOrders.add(write.getFolio());
+        storedCreatedAts.add(write.getCreatedAt());
         sourceIps.add(sourceIp);
     }
 
@@ -78,12 +82,26 @@ public final class RecordingAuditTrail implements AuditTrail {
         sourceIps.add(sourceIp);
     }
 
+    @Override
+    public void orderTampered(String sourceIp, TamperingReport report, String traceId) {
+        tamperings.add(report);
+        sourceIps.add(sourceIp);
+    }
+
     public void refuseOrders(OrderRefusal reason) {
         refusal = Optional.of(reason);
     }
 
     public List<Folio> getStoredOrders() {
         return new ArrayList<>(storedOrders);
+    }
+
+    public List<OrderTimestamp> getStoredCreatedAts() {
+        return new ArrayList<>(storedCreatedAts);
+    }
+
+    public List<TamperingReport> getTamperings() {
+        return new ArrayList<>(tamperings);
     }
 
     public List<OrderRejection> getOrderRejections() {

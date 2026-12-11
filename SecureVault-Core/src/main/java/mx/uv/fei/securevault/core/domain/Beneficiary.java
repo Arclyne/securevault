@@ -16,11 +16,10 @@ public final class Beneficiary {
     }
 
     public static Beneficiary of(String value) {
-        if (value == null || !VALID_FORMAT.matcher(value).matches()) {
-            throw new IllegalArgumentException(INVALID_BENEFICIARY_MESSAGE);
-        }
+        String canonical = CanonicalText.of(value).filter(text -> VALID_FORMAT.matcher(text).matches())
+                .orElseThrow(() -> new IllegalArgumentException(INVALID_BENEFICIARY_MESSAGE));
 
-        return new Beneficiary(value);
+        return new Beneficiary(canonical);
     }
 
     public String getValue() {

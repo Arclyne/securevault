@@ -41,26 +41,78 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 - El Core necesita JDK 8u161 o posterior, que permite llaves AES de 256 bits.
 - El LOGIN pide además un código TOTP. Los secretos de los usuarios se generan con `SV_DATA_KEY` (ver `sql/LEEME.md`, sección "Secretos TOTP").
 
+## Conexión con el proxy
+
+El Core solo atiende al proxy (`SecureVault-Consola`): por TLS y con cada petición en un sobre firmado con HMAC-SHA256. En la computadora del Core:
+
+1. Crear el keystore TLS del Core con el `keytool` del mismo JDK 8 que corre el Core. keytool pide la contraseña, que después va en `SV_KEYSTORE_PASSWORD`:
+
+   ```
+   keytool -genkeypair -alias securevault-core -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -dname "CN=SecureVault-Core" -validity 365 -storetype PKCS12 -keystore core.p12
+   keytool -exportcert -rfc -alias securevault-core -storetype PKCS12 -keystore core.p12 -file core.cer
+   ```
+
+2. `core.p12` se queda en la computadora del Core: no se sube ni se copia. `core.cer` trae solo la llave pública y se pasa a la computadora del proxy, que arma con él `core-trust.p12` (ver `SecureVault-Consola/LEEME.md`). El proxy confía solo en ese certificado y no revisa el nombre ni la IP, así que un cambio de IP no obliga a crearlo otra vez.
+3. En `config.properties`:
+   - `server.host`: la IP de la red local de la computadora del Core, por ejemplo `192.168.1.20`. `127.0.0.1` solo sirve si el proxy corre en la misma computadora.
+   - `server.port`: el mismo valor que `core.port` en el proxy (9443).
+   - `proxy.access.key.id`: el mismo valor que en el proxy (`proxy-01`).
+4. `SV_PROXY_PSK` lleva la misma llave en el Core y en el proxy. Se genera una sola vez y se pasa a la otra computadora sin escribirla en archivos del repo ni en el chat. Si no coincide, el Core responde 400 (`Invalid HMAC signature`) a todo.
+5. Los relojes del Core y del proxy no pueden diferir más de 30 s (`proxy.max.clock.skew.seconds`).
+6. La primera vez que el Core escucha en la red, Windows pregunta si deja pasar a Java: se permite solo en red privada. Conviene una regla de entrada que deje llegar al puerto 9443 solo desde la IP del proxy.
+
+En la bitácora, `ip_origen` es la IP de quien abre la conexión con el Core, o sea la del proxy, no la del cliente.
+
 ## Firma de una orden
 
-El operador firma con SHA256withRSA, usando la llave privada de su `.p12`, un contenido fijo. El Core arma el mismo contenido con los datos que recibe, calcula él mismo el SHA-256 de cada documento y verifica la firma con la llave pública del usuario (ver `sql/LEEME.md`, sección "Llaves públicas"). Si un solo byte difiere, la firma no se verifica.
+El operador firma con SHA256withRSA y su llave privada RSA (el cliente usa 3072 bits; el Core acepta de 2048 a 4096) este texto, en UTF-8:
 
-1. Cada elemento se pasa a bytes UTF-8 y luego a Base64 estándar, con relleno `=`.
-2. Los elementos se unen con `\n`, sin salto al final, y el resultado se firma como bytes ASCII.
-3. Van en este orden: `securevault-order-v1`, folio, monto, beneficiario, descripción y `createdAt`; luego, por cada documento y en el orden en que se envían, su nombre y su SHA-256 en hexadecimal minúsculo.
+```
+folio|monto|beneficiario|descripcion|hash1[|hash2|hash3]
+```
+
+- Los campos van separados por `|`, sin espacios y sin `|` al final.
+- Lleva un hash por documento: el SHA-256 de sus bytes en hexadecimal minúsculo, en el orden en que los documentos van en `documents`. Con un documento queda `folio|monto|beneficiario|descripcion|hash`.
+- No se firman `createdAt` ni los nombres de los documentos. La fecha la pone el reloj del Core al recibir la orden. Un nombre va cifrado y ligado a su orden, así que quien solo tenga acceso a la base no puede cambiarlo sin que se note; quien altere la petición antes de que llegue al Core sí puede. `fecha_creacion` se puede cambiar en la base sin que se detecte. El autorizador debe guiarse por el contenido y el hash de cada documento, no por su nombre ni por la fecha.
+- El Core arma el mismo texto con los datos que recibe, calcula él mismo el SHA-256 de cada documento y verifica la firma con la llave pública del usuario (ver `sql/LEEME.md`, sección "Llaves públicas"). Nunca usa un texto firmado que mande el cliente. Si un solo byte difiere, la firma no se verifica.
 
 | Campo | Regla |
 |---|---|
 | Folio | UUID en minúsculas, lo genera el cliente |
 | Monto | Hasta 8 enteros y 2 decimales, mayor que cero. Se firma siempre con 2 decimales: `1500` se firma como `1500.00` |
-| Beneficiario | `^\p{L}[\p{L} .,\-]{2,99}$` |
-| Descripción | `^[\p{L}\d][\p{L}\d .,;:()/\-\n]{4,499}$`; los saltos de línea son `\n`, nunca `\r\n` |
-| `createdAt` | UTC con milisegundos, como `2026-12-11T17:00:00.000Z` |
+| Beneficiario | `^\p{L}[\p{L} .,\-]{2,99}$`, después de normalizar a NFC. Los límites cuentan caracteres ya normalizados |
+| Descripción | `^[\p{L}\d][\p{L}\d .,;:()/\-\n]{4,499}$`, después de cambiar `\r\n` por `\n` y normalizar a NFC. Los límites cuentan caracteres ya normalizados. Un `\r` suelto se rechaza |
 | Documentos | De 1 a 3, PDF, PNG o JPEG, 2 MiB entre todos |
-| Nombre de documento | De 1 a 100 caracteres, sin `\ / : * ? " < > \|`, sin caracteres de control, de formato o invisibles, y sin más espacios que el normal; no empieza ni termina con punto o espacio. Los nombres de una orden son distintos entre sí, sin importar mayúsculas |
-| Firma | Base64 estándar de los bytes de la firma (256 bytes con RSA-2048) |
+| Nombre de documento | De 1 a 100 caracteres, sin `\ / : * ? " < > \|`, sin caracteres de control, de formato o invisibles, y sin más espacios que el normal; no empieza ni termina con punto o espacio. Los nombres de una orden son distintos entre sí, sin importar mayúsculas ni la forma de los acentos (se comparan en NFC). El nombre se guarda tal como llega, sin normalizar |
+| Firma | Base64 estándar de los bytes de la firma (384 bytes con RSA-3072) |
 
-`SignedOrderContentTest` trae un ejemplo completo con el contenido exacto que se firma.
+Ningún campo admite `|` (U+007C). Antes de validar, verificar la firma y guardar, el Core cambia `\r\n` por `\n` en la descripción y normaliza el beneficiario y la descripción con `Normalizer.normalize(texto, Normalizer.Form.NFC)`. El cliente debe hacer lo mismo y firmar el valor ya normalizado. Si firma otra forma de los mismos acentos, la firma no se verifica: el Core responde 400 y cierra la conexión, no 300.
+
+En el beneficiario y la descripción el Core además:
+
+- Rechaza un texto de más de 1500 caracteres antes de normalizarlo (`CanonicalText.MAX_RAW_LENGTH`), para que una entrada enorme no lo tenga ocupado normalizando.
+- Rechaza, ya normalizado, las letras modificadoras (`\p{Lm}`, como `ʼ`), las letras de clic U+01C0 a U+01C3 (`ǀ` se ve igual que `|`), los rellenos invisibles U+115F, U+1160 y U+3164, las ligaduras U+FB00 a U+FB4F y las formas de ancho completo y medio U+FF00 a U+FFEF.
+- Al leer una orden guardada (`LIST_PENDING_ORDERS` y `GET_ORDER`) exige que el monto, el beneficiario y la descripción estén ya en su forma normalizada; si no, la trata como alterada.
+
+Ejemplo de `SignedOrderContentTest` (la descripción lleva un `\n` entre `12` y `marzo`):
+
+```
+3f2b8c1e-5a7d-4e2f-9b1c-0d6e8f4a2c71|1500.00|José Pérez|Pago de factura 12
+marzo|479ce52af8bf5413eb1b9f8e6dda3420103cccd60aee1d7822dcb2e8e63c17fa
+```
+
+`TestOrders.FIXED_SIGNATURE` es la firma de ese texto y se verifica con `SecureVault-Core/src/test/resources/certificates/operador1.cer` (RSA-3072). La llave privada de prueba no se guardó.
+
+Con dos documentos, el texto de la misma orden es:
+
+```
+3f2b8c1e-5a7d-4e2f-9b1c-0d6e8f4a2c71|1500.00|José Pérez|Pago de factura 12
+marzo|479ce52af8bf5413eb1b9f8e6dda3420103cccd60aee1d7822dcb2e8e63c17fa|65a7fff4b8a29049ce83214f49bbe322c28957206bfd5adc139b0a46c59d5668
+```
+
+El primer documento es el texto ASCII `%PDF-1.7 SecureVault test document`; el segundo, los 8 bytes `89 50 4E 47 0D 0A 1A 0A` seguidos del texto ASCII ` test image`. Este caso no tiene firma fija: sirve para comparar el texto.
+
+Las órdenes guardadas con el formato anterior (`securevault-order-v1`) ya no se verifican y el Core las reporta como alteradas. Si la base tiene órdenes de antes de este cambio, se recarga `sql/securevault.sql`.
 
 ## Crear una orden (`CREATE_ORDER`)
 
@@ -68,18 +120,61 @@ Solo para el rol OPERADOR. Además de `action` y `token`, la petición lleva:
 
 | Campo | Contenido |
 |---|---|
-| `folio`, `amount`, `beneficiary`, `description`, `createdAt` | Texto JSON con las reglas de la tabla anterior. `amount` va entre comillas: `"1500"` |
+| `folio`, `amount`, `beneficiary`, `description` | Texto JSON con las reglas de la tabla anterior. `amount` va entre comillas: `"1500"` |
 | `documents` | Arreglo de 1 a 3 objetos `{"name": ..., "content": ...}`, con `content` en Base64 |
 | `requesterSignature` | La firma en Base64 |
 
 - El Base64 es el estándar con relleno `=`, sin saltos de línea. Otra forma de escribir los mismos bytes se rechaza.
-- `createdAt` debe estar a 5 minutos o menos de la hora del Core.
+- No se envía `createdAt`: el Core pone la fecha con su reloj al recibir la orden. Si la petición lo trae, se ignora.
+- La firma no caduca. Una orden firmada que nunca se guardó (por ejemplo, porque falló la base) la puede enviar después quien tenga esos bytes y un token vigente del mismo operador. Una vez guardada, su folio ya no se acepta otra vez.
 - Respuesta: `{"status":"OK","data":{"message":"ORDER_CREATED","folio":"..."}}`.
 
 | Código | Cuándo |
 |---|---|
 | 100 | Token inválido, revocado o de una cuenta que cambió |
 | 200 | El rol no es OPERADOR |
-| 300 | Un campo no cumple su regla, el folio ya existe o `createdAt` está fuera de rango |
+| 300 | Un campo no cumple su regla o el folio ya existe |
 | 400 | La firma no se verifica con la llave pública del usuario; el Core cierra la conexión |
 | 500 | El usuario no tiene llave pública cargada, o falló la base o la bitácora |
+
+## Órdenes pendientes (`LIST_PENDING_ORDERS`)
+
+Solo para el rol AUTORIZADOR. La petición lleva solo `action` y `token`.
+
+- Respuesta: `{"status":"OK","data":{"orders":[{"folio":"...","requester":"operador1","amount":"1500.00","createdAt":"..."}],"skipped":0}}`.
+- Toma las 100 órdenes pendientes más antiguas, de la más vieja a la más nueva.
+- Solo descifra el monto. La firma se verifica al pedir el detalle.
+- Una orden cuyo resumen no pasa la revisión (folio o usuario inválido, monto que no se descifra o no está en su forma normalizada) no se lista. Se registra `ORDEN_ALTERADA` en la bitácora con su folio y la causa, y `skipped` dice cuántas se omitieron; las demás sí se listan. Las omitidas cuentan dentro de las 100.
+- Si el folio guardado no es un UUID válido, en la bitácora se escribe `base64:` seguido de su Base64, para que no se pueda meter texto en el detalle.
+
+## Detalle de una orden (`GET_ORDER`)
+
+Solo para el rol AUTORIZADOR. Además de `action` y `token`, la petición lleva `folio`. La respuesta, dentro de `data`:
+
+| Campo | Contenido |
+|---|---|
+| `folio`, `amount`, `beneficiary`, `description`, `createdAt` | Como los guardó el Core; `amount` siempre con 2 decimales. Van firmados todos menos `createdAt` |
+| `requester` | Usuario que creó la orden |
+| `status` | `PENDIENTE`, `APROBADA` o `RECHAZADA` |
+| `documents` | Arreglo de objetos `{"name": ..., "hash": ..., "content": ...}` en el orden en que se firmaron; `hash` es el SHA-256 en hexadecimal minúsculo y `content` va en Base64. `name` no va firmado |
+| `requesterSignature` | La firma del operador en Base64 |
+| `requesterPublicKey` | La llave pública actual del operador (X.509 SubjectPublicKeyInfo, DER) en Base64, para que el cliente también verifique la firma |
+
+Antes de responder, el Core descifra cada campo, recalcula el SHA-256 de cada documento y verifica la firma del operador con su llave pública. Devuelve la orden en cualquier estado, no solo pendiente.
+
+Errores de las dos acciones:
+
+| Código | Cuándo |
+|---|---|
+| 100 | Token inválido, revocado o de una cuenta que cambió |
+| 200 | El rol no es AUTORIZADOR |
+| 300 | `folio` falta o no es un UUID en minúsculas, o no hay una orden con ese folio |
+| 400 | Solo en `GET_ORDER`: la orden no pasa la revisión de integridad. Un campo no se descifra o no está en su forma normalizada, el estado no es válido, un documento falta o no coincide con su hash, el operador ya no tiene su llave o la firma no se verifica. Se registra `ORDEN_ALTERADA` en la bitácora y el Core cierra la conexión |
+| 500 | Falló la base o el descifrado, o no se pudo escribir `ORDEN_ALTERADA` en la bitácora. En `GET_ORDER`, si falla esa bitácora, el Core además cierra la conexión |
+
+Límites conocidos:
+
+- La lista no verifica la firma: `requester` y `createdAt` no van cifrados ni firmados. Quien pueda escribir en la base puede cambiar el solicitante o la fecha que muestra la lista, o sacar una orden de las 100 que se toman. Un cambio de solicitante se detecta al pedir el detalle, porque la firma ya no se verifica con la llave del otro usuario; uno de fecha no se detecta.
+- `requesterPublicKey` sale de la misma base que la firma. Que el cliente verifique la firma protege el tramo entre el Core y el cliente, no contra quien pueda cambiar `usuarios.llave_publica`.
+- Si un operador se queda sin llave o con una que no se lee, sus órdenes se reportan como alteradas. Hoy una llave solo se cambia recargando la base; si algún día se permite cambiarla, las órdenes firmadas con la anterior dejarían de verificarse.
+- `status` no va firmado ni cifrado.

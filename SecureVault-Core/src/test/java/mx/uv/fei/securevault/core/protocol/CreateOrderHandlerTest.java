@@ -13,7 +13,6 @@ import java.util.Optional;
 import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.OrderTimestamp;
-import mx.uv.fei.securevault.core.order.CreationWindow;
 import mx.uv.fei.securevault.core.order.OrderIntake;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.TestOrders;
@@ -31,7 +30,8 @@ public class CreateOrderHandlerTest {
     private static final Instant CREATED_AT = OrderTimestamp.of(TestOrders.CREATED_AT).getInstant();
     private static final String SOURCE_IP = "192.168.10.20";
     private static final String INVALID_AMOUNT = "0";
-    private static final Duration ONE_MILLISECOND = Duration.ofMillis(1);
+    private static final Instant THREE_DAYS_LATER = CREATED_AT.plus(Duration.ofDays(3));
+    private static final String OTHER_CREATED_AT = "2030-01-01T00:00:00.000Z";
 
     private MutableClock clock;
     private RecordingAuditTrail trail;
@@ -71,25 +71,21 @@ public class CreateOrderHandlerTest {
     }
 
     @Test
-    public void handle_CreatedAtBeyondWindow_ThrowsInvalidInput() {
-        clock.setInstant(CREATED_AT.plus(CreationWindow.DEFAULT_TOLERANCE).plus(ONE_MILLISECOND));
+    public void handle_ValidOrder_StoresClockTime() throws Exception {
+        clock.setInstant(THREE_DAYS_LATER);
 
-        assertEquals(ErrorCategory.INVALID_INPUT, rejectionOf(handler).getCategory());
+        handler.handle(request, context);
+
+        assertEquals(OrderTimestamp.at(THREE_DAYS_LATER).getValue(), trail.getStoredCreatedAts().get(0).getValue());
     }
 
     @Test
-    public void handle_CreatedAtBeyondWindow_ReportsReason() {
-        clock.setInstant(CREATED_AT.minus(CreationWindow.DEFAULT_TOLERANCE).minus(ONE_MILLISECOND));
+    public void handle_RequestWithCreatedAt_IgnoresIt() throws Exception {
+        request.addProperty(ListPendingOrdersHandler.CREATED_AT_FIELD, OTHER_CREATED_AT);
 
-        assertEquals(OrderRefusal.CREATED_AT_OUT_OF_RANGE, orderRejectionOf(handler).getReason());
-    }
+        handler.handle(request, context);
 
-    @Test
-    public void handle_CreatedAtBeyondWindow_StoresNothing() {
-        clock.setInstant(CREATED_AT.plus(CreationWindow.DEFAULT_TOLERANCE).plus(ONE_MILLISECOND));
-        attempt();
-
-        assertTrue(trail.getStoredOrders().isEmpty());
+        assertEquals(TestOrders.CREATED_AT, trail.getStoredCreatedAts().get(0).getValue());
     }
 
     @Test
@@ -162,8 +158,8 @@ public class CreateOrderHandlerTest {
     }
 
     private CreateOrderHandler handlerWith(AuditTrail auditTrail) {
-        return new CreateOrderHandler(new CreationWindow(clock, CreationWindow.DEFAULT_TOLERANCE),
-                new OrderIntake(new FieldCipher(TestSecretKeys.dataKey()), new SignatureVerifier()), auditTrail);
+        return new CreateOrderHandler(clock, new OrderIntake(new FieldCipher(TestSecretKeys.dataKey()),
+                new SignatureVerifier()), auditTrail);
     }
 
     private Optional<RequestRejectedException> attempt() {
