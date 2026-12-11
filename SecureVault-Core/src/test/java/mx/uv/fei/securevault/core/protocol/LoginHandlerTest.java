@@ -15,7 +15,7 @@ import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
 import mx.uv.fei.securevault.core.security.TestHashers;
 import mx.uv.fei.securevault.core.user.InMemoryCredentialStore;
-import mx.uv.fei.securevault.core.user.LoginOutcome;
+import mx.uv.fei.securevault.core.user.UnavailableCredentialStore;
 import mx.uv.fei.securevault.core.user.LoginService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,10 +59,10 @@ public class LoginHandlerTest {
     }
 
     @Test
-    public void handle_AnyRequest_RemovesPasswordField() {
-        JsonObject request = request(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD);
+    public void handle_AcceptedRequest_RemovesPasswordField() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.ACTIVE_USER, InMemoryCredentialStore.PASSWORD);
 
-        rejectionCategoryOf(request);
+        handler.handle(request, CONTEXT);
 
         assertFalse(request.has(LoginHandler.PASSWORD_FIELD));
     }
@@ -97,7 +97,7 @@ public class LoginHandlerTest {
         LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
                 () -> handler.handle(request(UPPERCASE_USER, InMemoryCredentialStore.PASSWORD), CONTEXT));
 
-        assertEquals(LoginOutcome.MALFORMED_REQUEST, recordedFailure(rejection).getOutcome());
+        assertEquals(LoginFailureReason.MALFORMED_REQUEST, recordedFailure(rejection).getReason());
     }
 
     @Test
@@ -109,7 +109,7 @@ public class LoginHandlerTest {
         LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
                 () -> handler.handle(request, CONTEXT));
 
-        assertEquals(LoginOutcome.MALFORMED_REQUEST, recordedFailure(rejection).getOutcome());
+        assertEquals(LoginFailureReason.MALFORMED_REQUEST, recordedFailure(rejection).getReason());
     }
 
     @Test
@@ -120,7 +120,7 @@ public class LoginHandlerTest {
         LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
                 () -> handler.handle(request, CONTEXT));
 
-        assertEquals(LoginOutcome.MALFORMED_REQUEST, recordedFailure(rejection).getOutcome());
+        assertEquals(LoginFailureReason.MALFORMED_REQUEST, recordedFailure(rejection).getReason());
     }
 
     @Test
@@ -144,6 +144,17 @@ public class LoginHandlerTest {
         assertEquals(ErrorCategory.INTERNAL, rejection.getCategory());
     }
 
+    @Test
+    public void handle_StoreUnavailable_ReturnsInternalCategory() {
+        LoginHandler broken = new LoginHandler(new LoginService(new UnavailableCredentialStore(),
+                TestHashers.standard(), new MutableClock(NOW)), trail);
+
+        RequestRejectedException rejection = assertThrows(RequestRejectedException.class,
+                () -> broken.handle(request(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD), CONTEXT));
+
+        assertEquals(ErrorCategory.INTERNAL, rejection.getCategory());
+    }
+
     private LoginHandler handlerWith(PasswordHasher hasher, AuditTrail audit) {
         return new LoginHandler(new LoginService(store, hasher, new MutableClock(NOW)), audit);
     }
@@ -153,17 +164,6 @@ public class LoginHandlerTest {
         rejection.recordIn(recorder, CONTEXT.getSourceIp(), TRACE_ID);
 
         return recorder.getFailedLogins().get(0);
-    }
-
-    private Optional<ErrorCategory> rejectionCategoryOf(JsonObject request) {
-        Optional<ErrorCategory> category = Optional.empty();
-        try {
-            handler.handle(request, CONTEXT);
-        } catch (RequestRejectedException e) {
-            category = Optional.of(e.getCategory());
-        }
-
-        return category;
     }
 
     private JsonObject request(String username, String password) {

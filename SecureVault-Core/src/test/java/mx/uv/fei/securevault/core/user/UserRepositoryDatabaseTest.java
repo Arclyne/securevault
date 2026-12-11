@@ -42,8 +42,14 @@ public class UserRepositoryDatabaseTest {
     private static final String SQL_UNLOCK =
             "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE usuario = ?";
     private static final Instant NOW = Instant.parse("2026-12-11T18:00:00Z");
-    private static final int LOCK_THRESHOLD = 5;
     private static final int FAILURES_FOR_CAPPED_LOCK = 9;
+    private static final int THIRD_FAILURE = 3;
+    private static final int SIXTH_FAILURE = 6;
+    private static final int SEVENTH_FAILURE = 7;
+    private static final int EIGHTH_FAILURE = 8;
+    private static final Duration TWO_MINUTES = Duration.ofMinutes(2);
+    private static final Duration FOUR_MINUTES = Duration.ofMinutes(4);
+    private static final Duration EIGHT_MINUTES = Duration.ofMinutes(8);
     private static final Duration ONE_MINUTE = Duration.ofMinutes(1);
     private static final Duration FIFTEEN_MINUTES = Duration.ofMinutes(15);
     private static final int USERNAME_PARAMETER = 1;
@@ -122,15 +128,43 @@ public class UserRepositoryDatabaseTest {
     }
 
     @Test
+    public void recordFailedLogin_ThirdFailure_ReturnsUpdatedCount() throws Exception {
+        failTimes(THIRD_FAILURE - 1);
+
+        assertEquals(Optional.of(THIRD_FAILURE), repository.recordFailedLogin(lockedUserId(), NOW));
+    }
+
+    @Test
+    public void recordFailedLogin_SixthFailure_LocksForTwoMinutes() throws Exception {
+        Instant lastAttempt = failAtEachUnlock(SIXTH_FAILURE);
+
+        assertEquals(Optional.of(lastAttempt.plus(TWO_MINUTES)), lockedUser().getLockedUntil());
+    }
+
+    @Test
+    public void recordFailedLogin_SeventhFailure_LocksForFourMinutes() throws Exception {
+        Instant lastAttempt = failAtEachUnlock(SEVENTH_FAILURE);
+
+        assertEquals(Optional.of(lastAttempt.plus(FOUR_MINUTES)), lockedUser().getLockedUntil());
+    }
+
+    @Test
+    public void recordFailedLogin_EighthFailure_LocksForEightMinutes() throws Exception {
+        Instant lastAttempt = failAtEachUnlock(EIGHTH_FAILURE);
+
+        assertEquals(Optional.of(lastAttempt.plus(EIGHT_MINUTES)), lockedUser().getLockedUntil());
+    }
+
+    @Test
     public void recordFailedLogin_FourthFailure_LeavesAccountUnlocked() throws Exception {
-        failTimes(LOCK_THRESHOLD - 1);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD - 1);
 
         assertEquals(Optional.empty(), lockedUser().getLockedUntil());
     }
 
     @Test
     public void recordFailedLogin_FifthFailure_LocksForOneMinute() throws Exception {
-        failTimes(LOCK_THRESHOLD);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
         assertEquals(Optional.of(NOW.plus(ONE_MINUTE)), lockedUser().getLockedUntil());
     }
@@ -143,15 +177,15 @@ public class UserRepositoryDatabaseTest {
     }
 
     @Test
-    public void recordFailedLogin_WhileLocked_ReturnsFalse() throws Exception {
-        failTimes(LOCK_THRESHOLD);
+    public void recordFailedLogin_WhileLocked_ReturnsEmpty() throws Exception {
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
-        assertFalse(repository.recordFailedLogin(lockedUserId(), NOW));
+        assertEquals(Optional.empty(), repository.recordFailedLogin(lockedUserId(), NOW));
     }
 
     @Test
     public void recordSuccessfulLogin_AfterFailures_ResetsCounter() throws Exception {
-        failTimes(LOCK_THRESHOLD - 1);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD - 1);
 
         repository.recordSuccessfulLogin(lockedUserId(), NOW);
 
@@ -160,14 +194,14 @@ public class UserRepositoryDatabaseTest {
 
     @Test
     public void recordSuccessfulLogin_WhileLocked_ReturnsFalse() throws Exception {
-        failTimes(LOCK_THRESHOLD);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
         assertFalse(repository.recordSuccessfulLogin(lockedUserId(), NOW));
     }
 
     @Test
     public void recordSuccessfulLogin_AfterLockExpires_ReturnsTrue() throws Exception {
-        failTimes(LOCK_THRESHOLD);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
         assertTrue(repository.recordSuccessfulLogin(lockedUserId(), NOW.plus(ONE_MINUTE)));
     }

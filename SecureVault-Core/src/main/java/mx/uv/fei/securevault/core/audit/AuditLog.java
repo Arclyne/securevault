@@ -12,7 +12,7 @@ import mx.uv.fei.securevault.core.protocol.AuditTrail;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
-import mx.uv.fei.securevault.core.user.LoginOutcome;
+import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
 
 
 public final class AuditLog implements AuditTrail {
@@ -22,6 +22,7 @@ public final class AuditLog implements AuditTrail {
     private static final String TRACE_ID_LABEL = " traceId=";
     private static final String STATUS_LABEL = "status=";
     private static final String REASON_LABEL = "reason=";
+    private static final String SUCCESS_DETAIL = "reason=NONE";
 
     private final AuditChain chain;
     private final Clock clock;
@@ -41,14 +42,14 @@ public final class AuditLog implements AuditTrail {
     @Override
     public void loginSucceeded(String sourceIp, Username username) throws AuditFailureException {
         append(new AuditLogEntry(clock.instant(), Optional.of(username.getValue()), sourceIp,
-                AuditAction.LOGIN_SUCCEEDED, AuditResult.SUCCESS, REASON_LABEL + LoginOutcome.SUCCESS));
+                AuditAction.LOGIN_SUCCEEDED, AuditResult.SUCCESS, SUCCESS_DETAIL));
     }
 
     @Override
     public void loginFailed(String sourceIp, LoginFailure failure, String traceId) throws AuditFailureException {
         append(new AuditLogEntry(clock.instant(), failure.getKnownUsername().map(Username::getValue), sourceIp,
-                actionFor(failure.getOutcome()), AuditResult.DENIED,
-                REASON_LABEL + failure.getOutcome() + TRACE_ID_LABEL + traceId));
+                actionFor(failure.getReason()), AuditResult.DENIED,
+                REASON_LABEL + failure.getReason() + TRACE_ID_LABEL + traceId));
     }
 
     public void auditChainVerified(String auditor, String sourceIp, AuditVerification verification)
@@ -65,9 +66,9 @@ public final class AuditLog implements AuditTrail {
         }
     }
 
-    private AuditAction actionFor(LoginOutcome outcome) {
+    private AuditAction actionFor(LoginFailureReason reason) {
         AuditAction action = AuditAction.LOGIN_FAILED;
-        if (outcome == LoginOutcome.ACCOUNT_LOCKED) {
+        if (reason == LoginFailureReason.ACCOUNT_LOCKED) {
             action = AuditAction.ACCOUNT_LOCKED;
         }
 

@@ -21,14 +21,12 @@ public final class InMemoryCredentialStore implements CredentialStore {
     public static final String ACTIVE_USER = "operador1";
     public static final String INACTIVE_USER = "operador9";
     public static final String PASSWORD = "Operador1#2026";
-    public static final int LOCK_THRESHOLD = 5;
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
     private static final int HASH_BITS = 256;
     private static final byte[] SALT = new byte[StoredPassword.SALT_LENGTH];
-    private static final int MAX_LOCK_EXPONENT = 4;
-    private static final long MAX_LOCK_MINUTES = 15L;
 
     private final Map<Username, UserCredentials> accounts = new HashMap<>();
+    private boolean loseNextSuccessRace;
 
     public InMemoryCredentialStore() throws GeneralSecurityException {
         StoredPassword storedPassword = storedPasswordOf(PASSWORD);
@@ -44,24 +42,26 @@ public final class InMemoryCredentialStore implements CredentialStore {
     }
 
     @Override
-    public synchronized boolean recordFailedLogin(long userId, Instant now) {
+    public synchronized Optional<Integer> recordFailedLogin(long userId, Instant now) {
         UserCredentials account = byId(userId);
-        boolean updated = !isLocked(account, now);
-        if (updated) {
+        Optional<Integer> failedAttempts = Optional.empty();
+        if (canUpdate(account, now)) {
             int attempts = account.getFailedAttempts() + 1;
             add(copyOf(account, attempts, lockFor(attempts, now).map(Optional::of).orElse(account.getLockedUntil())));
+            failedAttempts = Optional.of(attempts);
         }
 
-        return updated;
+        return failedAttempts;
     }
 
     @Override
     public synchronized boolean recordSuccessfulLogin(long userId, Instant now) {
         UserCredentials account = byId(userId);
-        boolean updated = !isLocked(account, now);
+        boolean updated = canUpdate(account, now) && !loseNextSuccessRace;
         if (updated) {
             add(copyOf(account, 0, Optional.empty()));
         }
+        loseNextSuccessRace = false;
 
         return updated;
     }
@@ -71,10 +71,19 @@ public final class InMemoryCredentialStore implements CredentialStore {
         add(copyOf(account, account.getFailedAttempts(), Optional.of(lockedUntil)));
     }
 
+    public synchronized void loseNextSuccessRace() {
+        loseNextSuccessRace = true;
+    }
+
+    private boolean canUpdate(UserCredentials account, Instant now) {
+        return account.isActive() && !isLocked(account, now);
+    }
+
     private Optional<Instant> lockFor(int attempts, Instant now) {
         Optional<Instant> lockedUntil = Optional.empty();
-        if (attempts >= LOCK_THRESHOLD) {
-            long minutes = Math.min(1L << Math.min(attempts - LOCK_THRESHOLD, MAX_LOCK_EXPONENT), MAX_LOCK_MINUTES);
+        if (LockoutPolicy.locksAccount(attempts)) {
+            long minutes = Math.min(1L << Math.min(attempts - LockoutPolicy.LOCK_THRESHOLD,
+                    LockoutPolicy.MAX_LOCK_EXPONENT), LockoutPolicy.MAX_LOCK_MINUTES);
             lockedUntil = Optional.of(now.plus(Duration.ofMinutes(minutes)));
         }
 

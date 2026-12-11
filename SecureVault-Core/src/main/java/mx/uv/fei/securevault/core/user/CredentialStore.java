@@ -12,7 +12,7 @@ public interface CredentialStore {
 
     Optional<UserCredentials> findCredentials(Username username) throws SQLException;
 
-    boolean recordFailedLogin(long userId, Instant now) throws SQLException;
+    Optional<Integer> recordFailedLogin(long userId, Instant now) throws SQLException;
 
     boolean recordSuccessfulLogin(long userId, Instant now) throws SQLException;
 }

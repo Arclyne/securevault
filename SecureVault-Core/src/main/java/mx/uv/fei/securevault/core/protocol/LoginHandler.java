@@ -10,10 +10,10 @@ import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.core.domain.Password;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.Secret;
+import mx.uv.fei.securevault.core.user.AccountSummary;
 import mx.uv.fei.securevault.core.user.LoginOutcome;
 import mx.uv.fei.securevault.core.user.LoginResult;
 import mx.uv.fei.securevault.core.user.LoginService;
-import mx.uv.fei.securevault.core.user.UserCredentials;
 
 
 public final class LoginHandler implements ActionHandler {
@@ -47,7 +47,7 @@ public final class LoginHandler implements ActionHandler {
     }
 
     private static LoginRejectedException malformedRequest() {
-        return new LoginRejectedException(new LoginFailure(LoginOutcome.MALFORMED_REQUEST, Optional.empty()));
+        return new LoginRejectedException(new LoginFailure(LoginFailureReason.MALFORMED_REQUEST, Optional.empty()));
     }
 
     private Optional<char[]> takePassword(JsonObject request) {
@@ -105,17 +105,14 @@ public final class LoginHandler implements ActionHandler {
         if (outcome == LoginOutcome.BUSY) {
             throw new RequestRejectedException(ErrorCategory.INTERNAL, HASHING_BUSY_MESSAGE);
         }
-        if (outcome != LoginOutcome.SUCCESS) {
-            throw new LoginRejectedException(new LoginFailure(outcome, knownUsername(result)));
+        Optional<AccountSummary> account = result.getAccount();
+        if (outcome != LoginOutcome.SUCCESS || !account.isPresent()) {
+            throw new LoginRejectedException(new LoginFailure(LoginFailureReason.of(outcome),
+                    account.map(AccountSummary::getUsername)));
         }
-        UserCredentials account = result.getAccount().orElseThrow(IllegalStateException::new);
-        recordSuccess(context, account.getUsername());
+        recordSuccess(context, account.get().getUsername());
 
-        return payloadFor(account);
-    }
-
-    private Optional<Username> knownUsername(LoginResult result) {
-        return result.getAccount().map(UserCredentials::getUsername);
+        return payloadFor(account.get());
     }
 
     private void recordSuccess(RequestContext context, Username username) throws RequestRejectedException {
@@ -126,7 +123,7 @@ public final class LoginHandler implements ActionHandler {
         }
     }
 
-    private JsonObject payloadFor(UserCredentials account) {
+    private JsonObject payloadFor(AccountSummary account) {
         JsonObject payload = new JsonObject();
         payload.addProperty(USERNAME_FIELD, account.getUsername().getValue());
         payload.addProperty(ROLE_FIELD, account.getRole().name());

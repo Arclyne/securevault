@@ -23,8 +23,8 @@ import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
+import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
-import mx.uv.fei.securevault.core.user.LoginOutcome;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -233,7 +233,7 @@ public class AuditChainDatabaseTest {
     @Test
     public void loginFailed_LockingFailure_AppendsAccountLockedAction() throws Exception {
         auditLog().loginFailed(TestAuditEntries.SOURCE_IP,
-                new LoginFailure(LoginOutcome.ACCOUNT_LOCKED, Optional.of(Username.of(TestAuditEntries.USER))),
+                new LoginFailure(LoginFailureReason.ACCOUNT_LOCKED, Optional.of(Username.of(TestAuditEntries.USER))),
                 TRACE_ID);
 
         Optional<String> action = repository.findLatestRecord().map(record -> record.getEntry().getAction());
@@ -244,7 +244,7 @@ public class AuditChainDatabaseTest {
     @Test
     public void loginFailed_UnknownUser_StoresNoUser() throws Exception {
         auditLog().loginFailed(TestAuditEntries.SOURCE_IP,
-                new LoginFailure(LoginOutcome.UNKNOWN_USER, Optional.empty()), TRACE_ID);
+                new LoginFailure(LoginFailureReason.UNKNOWN_USER, Optional.empty()), TRACE_ID);
 
         Optional<String> user = repository.findLatestRecord().flatMap(record -> record.getEntry().getUser());
 

@@ -24,18 +24,24 @@ public final class UserRepository implements CredentialStore {
                     + "u.intentos_fallidos, u.bloqueado_hasta, u.activo "
                     + "FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.usuario = ?";
     private static final String SQL_RECORD_FAILED_LOGIN =
-            "UPDATE usuarios SET intentos_fallidos = intentos_fallidos + 1, "
-                    + "bloqueado_hasta = CASE WHEN intentos_fallidos >= 5 "
-                    + "THEN TIMESTAMPADD(MINUTE, LEAST(1 << LEAST(intentos_fallidos - 5, 4), 15), ?) "
+            "UPDATE usuarios SET intentos_fallidos = LAST_INSERT_ID(intentos_fallidos + 1), "
+                    + "bloqueado_hasta = CASE WHEN intentos_fallidos >= ? "
+                    + "THEN TIMESTAMPADD(MINUTE, LEAST(1 << LEAST(intentos_fallidos - ?, ?), ?), ?) "
                     + "ELSE bloqueado_hasta END "
-                    + "WHERE id = ? AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
+                    + "WHERE id = ? AND activo = 1 AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
+    private static final String SQL_READ_UPDATED_ATTEMPTS = "SELECT LAST_INSERT_ID()";
     private static final String SQL_RECORD_SUCCESSFUL_LOGIN =
             "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL "
-                    + "WHERE id = ? AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
+                    + "WHERE id = ? AND activo = 1 AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
     private static final String UTC_ZONE = "UTC";
-    private static final int FAILED_LOCK_START_PARAMETER = 1;
-    private static final int FAILED_USER_ID_PARAMETER = 2;
-    private static final int FAILED_NOW_PARAMETER = 3;
+    private static final int FAILED_THRESHOLD_PARAMETER = 1;
+    private static final int FAILED_EXPONENT_BASE_PARAMETER = 2;
+    private static final int FAILED_MAX_EXPONENT_PARAMETER = 3;
+    private static final int FAILED_MAX_MINUTES_PARAMETER = 4;
+    private static final int FAILED_LOCK_START_PARAMETER = 5;
+    private static final int FAILED_USER_ID_PARAMETER = 6;
+    private static final int FAILED_NOW_PARAMETER = 7;
+    private static final int UPDATED_ATTEMPTS_COLUMN = 1;
     private static final int SUCCESS_USER_ID_PARAMETER = 1;
     private static final int SUCCESS_NOW_PARAMETER = 2;
     private static final int ONE_ROW = 1;
@@ -73,19 +79,15 @@ public final class UserRepository implements CredentialStore {
     }
 
     @Override
-    public boolean recordFailedLogin(long userId, Instant now) throws SQLException {
-        int updatedRows;
-        Calendar utc = utcCalendar();
-        Timestamp timestamp = Timestamp.from(now);
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_RECORD_FAILED_LOGIN)) {
-            statement.setTimestamp(FAILED_LOCK_START_PARAMETER, timestamp, utc);
-            statement.setLong(FAILED_USER_ID_PARAMETER, userId);
-            statement.setTimestamp(FAILED_NOW_PARAMETER, timestamp, utc);
-            updatedRows = statement.executeUpdate();
+    public Optional<Integer> recordFailedLogin(long userId, Instant now) throws SQLException {
+        Optional<Integer> failedAttempts = Optional.empty();
+        try (Connection connection = connectionFactory.open()) {
+            if (incrementFailedAttempts(connection, userId, now)) {
+                failedAttempts = Optional.of(readUpdatedAttempts(connection));
+            }
         }
 
-        return updatedRows == ONE_ROW;
+        return failedAttempts;
     }
 
     @Override
@@ -99,6 +101,35 @@ public final class UserRepository implements CredentialStore {
         }
 
         return updatedRows == ONE_ROW;
+    }
+
+    private boolean incrementFailedAttempts(Connection connection, long userId, Instant now) throws SQLException {
+        int updatedRows;
+        Calendar utc = utcCalendar();
+        Timestamp timestamp = Timestamp.from(now);
+        try (PreparedStatement statement = connection.prepareStatement(SQL_RECORD_FAILED_LOGIN)) {
+            statement.setInt(FAILED_THRESHOLD_PARAMETER, LockoutPolicy.LOCK_THRESHOLD);
+            statement.setInt(FAILED_EXPONENT_BASE_PARAMETER, LockoutPolicy.LOCK_THRESHOLD);
+            statement.setInt(FAILED_MAX_EXPONENT_PARAMETER, LockoutPolicy.MAX_LOCK_EXPONENT);
+            statement.setInt(FAILED_MAX_MINUTES_PARAMETER, LockoutPolicy.MAX_LOCK_MINUTES);
+            statement.setTimestamp(FAILED_LOCK_START_PARAMETER, timestamp, utc);
+            statement.setLong(FAILED_USER_ID_PARAMETER, userId);
+            statement.setTimestamp(FAILED_NOW_PARAMETER, timestamp, utc);
+            updatedRows = statement.executeUpdate();
+        }
+
+        return updatedRows == ONE_ROW;
+    }
+
+    private int readUpdatedAttempts(Connection connection) throws SQLException {
+        int failedAttempts;
+        try (PreparedStatement statement = connection.prepareStatement(SQL_READ_UPDATED_ATTEMPTS);
+             ResultSet rows = statement.executeQuery()) {
+            rows.next();
+            failedAttempts = rows.getInt(UPDATED_ATTEMPTS_COLUMN);
+        }
+
+        return failedAttempts;
     }
 
     private UserCredentials readCredentials(ResultSet row, Username username) throws SQLException {

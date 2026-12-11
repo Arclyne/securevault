@@ -16,9 +16,10 @@ import mx.uv.fei.securevault.core.security.StoredPassword;
 
 public final class LoginService {
 
+    static final int DECOY_ITERATIONS = PasswordHasher.DEFAULT_ITERATIONS;
     private static final StoredPassword DECOY_PASSWORD = new StoredPassword(
             new byte[StoredPassword.HASH_LENGTH], new byte[StoredPassword.SALT_LENGTH],
-            PasswordHasher.DEFAULT_ITERATIONS);
+            DECOY_ITERATIONS);
 
     private final CredentialStore store;
     private final PasswordHasher hasher;
@@ -42,7 +43,7 @@ public final class LoginService {
             outcome = decide(account.get(), check, now);
         }
 
-        return new LoginResult(outcome, account);
+        return LoginResult.of(outcome, account);
     }
 
     private LoginOutcome decide(UserCredentials account, PasswordCheck check, Instant now) throws SQLException {
@@ -74,18 +75,12 @@ public final class LoginService {
     }
 
     private LoginOutcome registerFailure(UserCredentials account, Instant now) throws SQLException {
-        LoginOutcome outcome = LoginOutcome.LOCKED;
-        if (store.recordFailedLogin(account.getId(), now)) {
-            outcome = lockedByThisFailure(account.getUsername(), now);
-        }
-
-        return outcome;
+        return store.recordFailedLogin(account.getId(), now).map(this::outcomeOfFailure).orElse(LoginOutcome.LOCKED);
     }
 
-    private LoginOutcome lockedByThisFailure(Username username, Instant now) throws SQLException {
-        boolean locked = store.findCredentials(username).map(account -> isLocked(account, now)).orElse(false);
+    private LoginOutcome outcomeOfFailure(int failedAttempts) {
         LoginOutcome outcome = LoginOutcome.BAD_PASSWORD;
-        if (locked) {
+        if (LockoutPolicy.locksAccount(failedAttempts)) {
             outcome = LoginOutcome.ACCOUNT_LOCKED;
         }
 

@@ -76,21 +76,21 @@ public class LoginServiceTest {
 
     @Test
     public void login_FourthFailure_ReturnsBadPassword() throws Exception {
-        failTimes(InMemoryCredentialStore.LOCK_THRESHOLD - 2);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD - 2);
 
         assertEquals(LoginOutcome.BAD_PASSWORD, login(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD));
     }
 
     @Test
     public void login_FifthFailure_ReturnsAccountLocked() throws Exception {
-        failTimes(InMemoryCredentialStore.LOCK_THRESHOLD - 1);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD - 1);
 
         assertEquals(LoginOutcome.ACCOUNT_LOCKED, login(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD));
     }
 
     @Test
     public void login_RightPasswordWhileLocked_ReturnsLocked() throws Exception {
-        failTimes(InMemoryCredentialStore.LOCK_THRESHOLD);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
         assertEquals(LoginOutcome.LOCKED, login(InMemoryCredentialStore.ACTIVE_USER,
                 InMemoryCredentialStore.PASSWORD));
@@ -98,16 +98,16 @@ public class LoginServiceTest {
 
     @Test
     public void login_FailureWhileLocked_KeepsFailureCounter() throws Exception {
-        failTimes(InMemoryCredentialStore.LOCK_THRESHOLD);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
         login(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD);
 
-        assertEquals(InMemoryCredentialStore.LOCK_THRESHOLD, failedAttempts());
+        assertEquals(LockoutPolicy.LOCK_THRESHOLD, failedAttempts());
     }
 
     @Test
     public void login_RightPasswordAfterLockExpires_ReturnsSuccess() throws Exception {
-        failTimes(InMemoryCredentialStore.LOCK_THRESHOLD);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
         clock.setInstant(NOW.plus(ONE_MINUTE));
 
         assertEquals(LoginOutcome.SUCCESS, login(InMemoryCredentialStore.ACTIVE_USER,
@@ -116,7 +116,7 @@ public class LoginServiceTest {
 
     @Test
     public void login_Success_ResetsFailureCounter() throws Exception {
-        failTimes(InMemoryCredentialStore.LOCK_THRESHOLD - 1);
+        failTimes(LockoutPolicy.LOCK_THRESHOLD - 1);
 
         login(InMemoryCredentialStore.ACTIVE_USER, InMemoryCredentialStore.PASSWORD);
 
@@ -126,6 +126,14 @@ public class LoginServiceTest {
     @Test
     public void login_LockSetByStore_ReturnsLocked() throws Exception {
         store.lockUntil(InMemoryCredentialStore.ACTIVE_USER, NOW.plus(FIFTEEN_MINUTES));
+
+        assertEquals(LoginOutcome.LOCKED, login(InMemoryCredentialStore.ACTIVE_USER,
+                InMemoryCredentialStore.PASSWORD));
+    }
+
+    @Test
+    public void login_RightPasswordLosingRaceToLock_ReturnsLocked() throws Exception {
+        store.loseNextSuccessRace();
 
         assertEquals(LoginOutcome.LOCKED, login(InMemoryCredentialStore.ACTIVE_USER,
                 InMemoryCredentialStore.PASSWORD));

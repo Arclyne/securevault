@@ -9,7 +9,7 @@ public final class LoginRejectedException extends RequestRejectedException {
     private final transient LoginFailure failure;
 
     public LoginRejectedException(LoginFailure failure) {
-        super(ErrorCategory.AUTHENTICATION, LOGIN_REJECTED_MESSAGE + failure.getOutcome());
+        super(ErrorCategory.AUTHENTICATION, LOGIN_REJECTED_MESSAGE + failure.getReason());
         this.failure = failure;
     }
 
