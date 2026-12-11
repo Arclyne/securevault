@@ -37,6 +37,9 @@ class ProxyConfigLoaderTest {
     private static final String KEY_ALIAS = "securevault-proxy";
     private static final int CLOCK_SKEW_SECONDS = 60;
     private static final int NONCE_CAPACITY = 500;
+    private static final String LISTEN_HOST = "192.168.1.30";
+    private static final String LISTEN_PORT = "9500";
+    private static final int REQUESTS_PER_SECOND = 7;
     private static final String NOT_A_NUMBER = "many";
 
     @TempDir
@@ -54,6 +57,8 @@ class ProxyConfigLoaderTest {
         properties.setProperty(ProxyConfigLoader.ACCESS_KEY_ID_KEY, "proxy-01");
         properties.setProperty(ProxyConfigLoader.PROXY_KEYSTORE_KEY, KEYSTORE_FILE);
         properties.setProperty(ProxyConfigLoader.PROXY_KEY_ALIAS_KEY, KEY_ALIAS);
+        properties.setProperty(ProxyConfigLoader.LISTEN_HOST_KEY, LISTEN_HOST);
+        properties.setProperty(ProxyConfigLoader.LISTEN_PORT_KEY, LISTEN_PORT);
         environment = new HashMap<>();
         environment.put(ProxyConfigLoader.PROXY_KEY_VARIABLE, ENCODED_KEY);
         environment.put(ProxyConfigLoader.TRUST_STORE_PASSWORD_VARIABLE, TRUST_STORE_PASSWORD);
@@ -306,6 +311,73 @@ class ProxyConfigLoaderTest {
     @Test
     void load_MissingKeystorePassword_ThrowsConfigException() {
         environment.remove(ProxyConfigLoader.KEYSTORE_PASSWORD_VARIABLE);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_ValidFile_ReadsListenHost() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(LISTEN_HOST, config.getListener().getListenHost());
+    }
+
+    @Test
+    void load_ValidFile_ReadsListenPort() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(Integer.parseInt(LISTEN_PORT), config.getListener().getListenPort());
+    }
+
+    @Test
+    void load_MissingListenHost_ThrowsConfigException() {
+        properties.remove(ProxyConfigLoader.LISTEN_HOST_KEY);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_MissingListenPort_ThrowsConfigException() {
+        properties.remove(ProxyConfigLoader.LISTEN_PORT_KEY);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_NoLineLimit_UsesDefault() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(ProxyConfigLoader.DEFAULT_MAX_LINE_BYTES, config.getListener().getMaxLineBytes());
+    }
+
+    @Test
+    void load_LineLimitBelowMinimum_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_MAX_LINE_BYTES_KEY,
+                String.valueOf(ProxyConfigLoader.MINIMUM_MAX_LINE_BYTES - 1));
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_RequestsPerSecondSet_ReadsValue() throws IOException, ConfigException {
+        properties.setProperty(ProxyConfigLoader.CLIENT_REQUESTS_PER_SECOND_KEY, String.valueOf(REQUESTS_PER_SECOND));
+
+        ProxyConfig config = load();
+
+        assertEquals(REQUESTS_PER_SECOND, config.getListener().getRequestsPerSecond());
+    }
+
+    @Test
+    void load_NoClientTimeout_UsesDefaultMillis() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(TimeUnit.SECONDS.toMillis(ProxyConfigLoader.DEFAULT_CLIENT_REQUEST_TIMEOUT_SECONDS),
+                config.getListener().getRequestTimeoutMillis());
+    }
+
+    @Test
+    void load_ConnectionsPerIpZero_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_MAX_CONNECTIONS_PER_IP_KEY, "0");
 
         assertThrows(ConfigException.class, this::load);
     }

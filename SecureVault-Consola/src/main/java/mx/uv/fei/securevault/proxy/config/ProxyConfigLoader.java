@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
+import mx.uv.fei.securevault.proxy.listener.ListenerConfig;
 import mx.uv.fei.securevault.proxy.security.MessageSigner;
 import mx.uv.fei.securevault.proxy.security.Secret;
 
@@ -36,6 +37,26 @@ public final class ProxyConfigLoader {
     public static final String PROXY_KEY_ALIAS_KEY = "proxy.key.alias";
     public static final String CLIENT_MAX_CLOCK_SKEW_KEY = "client.max.clock.skew.seconds";
     public static final String CLIENT_NONCE_CAPACITY_KEY = "client.nonce.capacity";
+    public static final String LISTEN_HOST_KEY = "listen.host";
+    public static final String LISTEN_PORT_KEY = "listen.port";
+    public static final String LISTEN_THREADS_KEY = "listen.threads";
+    public static final String CLIENT_MAX_CONNECTIONS_PER_IP_KEY = "client.max.connections.per.ip";
+    public static final String CLIENT_REQUESTS_PER_SECOND_KEY = "client.requests.per.second";
+    public static final String CLIENT_REQUEST_BURST_KEY = "client.request.burst";
+    public static final String CLIENT_MAX_LINE_BYTES_KEY = "client.max.line.bytes";
+    public static final String CLIENT_MAX_LARGE_REQUESTS_KEY = "client.max.large.requests";
+    public static final String CLIENT_REQUEST_TIMEOUT_KEY = "client.request.timeout.seconds";
+    public static final int DEFAULT_LISTEN_THREADS = 16;
+    public static final int MAXIMUM_LISTEN_THREADS = 256;
+    public static final int DEFAULT_MAX_CONNECTIONS_PER_IP = 4;
+    public static final int MAXIMUM_MAX_CONNECTIONS_PER_IP = 64;
+    public static final int DEFAULT_REQUESTS_PER_SECOND = 5;
+    public static final int DEFAULT_REQUEST_BURST = 5;
+    public static final int MAXIMUM_REQUEST_RATE = 1000;
+    public static final int MINIMUM_MAX_LINE_BYTES = 64 * 1024;
+    public static final int DEFAULT_MAX_LARGE_REQUESTS = 2;
+    public static final int MAXIMUM_MAX_LARGE_REQUESTS = 64;
+    public static final int DEFAULT_CLIENT_REQUEST_TIMEOUT_SECONDS = 30;
     public static final int DEFAULT_MAX_CLOCK_SKEW_SECONDS = 120;
     public static final int MAXIMUM_MAX_CLOCK_SKEW_SECONDS = 300;
     public static final int DEFAULT_NONCE_CAPACITY = 10000;
@@ -44,6 +65,7 @@ public final class ProxyConfigLoader {
     public static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
     public static final int DEFAULT_MAX_FRAME_BYTES = 3 * BYTES_PER_MEBIBYTE;
     public static final int MAXIMUM_MAX_FRAME_BYTES = 8 * BYTES_PER_MEBIBYTE;
+    public static final int DEFAULT_MAX_LINE_BYTES = 4 * BYTES_PER_MEBIBYTE;
     public static final int DEFAULT_CONNECT_TIMEOUT_SECONDS = 5;
     public static final int DEFAULT_RESPONSE_TIMEOUT_SECONDS = 30;
     public static final int MAXIMUM_TIMEOUT_SECONDS = 300;
@@ -82,9 +104,33 @@ public final class ProxyConfigLoader {
         Secret trustStorePassword = readSecret(environment, TRUST_STORE_PASSWORD_VARIABLE);
         SecretKey proxyKey = readHmacKey(environment, PROXY_KEY_VARIABLE);
         ClientChannelConfig clientChannel = readClientChannel(properties, environment);
+        ListenerConfig listener = readListener(properties);
 
         return new ProxyConfig(coreHost, corePort, trustStorePath, trustStorePassword, connectTimeoutMillis,
-                responseTimeoutMillis, maxEnvelopeBytes, maxResponseBytes, accessKeyId, proxyKey, clientChannel);
+                responseTimeoutMillis, maxEnvelopeBytes, maxResponseBytes, accessKeyId, proxyKey, clientChannel,
+                listener);
+    }
+
+    private static ListenerConfig readListener(Properties properties) throws ConfigException {
+        String listenHost = readRequired(properties, LISTEN_HOST_KEY);
+        int listenPort = readInRange(properties, LISTEN_PORT_KEY, new IntRange(MINIMUM_PORT, MAXIMUM_PORT));
+        int threadCount = readOptionalInRange(properties, LISTEN_THREADS_KEY,
+                new IntRange(1, MAXIMUM_LISTEN_THREADS, DEFAULT_LISTEN_THREADS));
+        int maxConnectionsPerIp = readOptionalInRange(properties, CLIENT_MAX_CONNECTIONS_PER_IP_KEY,
+                new IntRange(1, MAXIMUM_MAX_CONNECTIONS_PER_IP, DEFAULT_MAX_CONNECTIONS_PER_IP));
+        int requestsPerSecond = readOptionalInRange(properties, CLIENT_REQUESTS_PER_SECOND_KEY,
+                new IntRange(1, MAXIMUM_REQUEST_RATE, DEFAULT_REQUESTS_PER_SECOND));
+        int requestBurst = readOptionalInRange(properties, CLIENT_REQUEST_BURST_KEY,
+                new IntRange(1, MAXIMUM_REQUEST_RATE, DEFAULT_REQUEST_BURST));
+        int maxLineBytes = readOptionalInRange(properties, CLIENT_MAX_LINE_BYTES_KEY,
+                new IntRange(MINIMUM_MAX_LINE_BYTES, MAXIMUM_MAX_FRAME_BYTES, DEFAULT_MAX_LINE_BYTES));
+        int maxLargeRequests = readOptionalInRange(properties, CLIENT_MAX_LARGE_REQUESTS_KEY,
+                new IntRange(1, MAXIMUM_MAX_LARGE_REQUESTS, DEFAULT_MAX_LARGE_REQUESTS));
+        int requestTimeoutMillis = readMillis(properties, CLIENT_REQUEST_TIMEOUT_KEY,
+                DEFAULT_CLIENT_REQUEST_TIMEOUT_SECONDS);
+
+        return new ListenerConfig(listenHost, listenPort, threadCount, maxConnectionsPerIp, requestsPerSecond,
+                requestBurst, maxLineBytes, maxLargeRequests, requestTimeoutMillis);
     }
 
     private static ClientChannelConfig readClientChannel(Properties properties, Function<String, String> environment)

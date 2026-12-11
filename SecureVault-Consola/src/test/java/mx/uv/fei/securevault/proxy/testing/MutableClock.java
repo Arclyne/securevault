@@ -1,4 +1,4 @@
-package mx.uv.fei.securevault.proxy.intake;
+package mx.uv.fei.securevault.proxy.testing;
 
 
 import java.time.Clock;
@@ -7,16 +7,20 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 
 
-final class MutableClock extends Clock {
+public final class MutableClock extends Clock {
 
     private Instant now;
 
-    MutableClock(long epochSeconds) {
+    public MutableClock(long epochSeconds) {
         this.now = Instant.ofEpochSecond(epochSeconds);
     }
 
-    void advanceSeconds(long seconds) {
+    public void advanceSeconds(long seconds) {
         now = now.plusSeconds(seconds);
+    }
+
+    public void advanceMillis(long millis) {
+        now = now.plusMillis(millis);
     }
 
     @Override

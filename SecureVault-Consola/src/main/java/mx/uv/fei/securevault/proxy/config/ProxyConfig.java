@@ -3,6 +3,7 @@ package mx.uv.fei.securevault.proxy.config;
 
 import javax.crypto.SecretKey;
 
+import mx.uv.fei.securevault.proxy.listener.ListenerConfig;
 import mx.uv.fei.securevault.proxy.security.Secret;
 
 
@@ -19,11 +20,12 @@ public final class ProxyConfig {
     private final String accessKeyId;
     private final SecretKey proxyKey;
     private final ClientChannelConfig clientChannel;
+    private final ListenerConfig listener;
 
     public ProxyConfig(String coreHost, int corePort, String trustStorePath, Secret trustStorePassword,
                        int connectTimeoutMillis, int responseTimeoutMillis, int maxEnvelopeBytes,
                        int maxResponseBytes, String accessKeyId, SecretKey proxyKey,
-                       ClientChannelConfig clientChannel) {
+                       ClientChannelConfig clientChannel, ListenerConfig listener) {
         this.coreHost = coreHost;
         this.corePort = corePort;
         this.trustStorePath = trustStorePath;
@@ -35,6 +37,7 @@ public final class ProxyConfig {
         this.accessKeyId = accessKeyId;
         this.proxyKey = proxyKey;
         this.clientChannel = clientChannel;
+        this.listener = listener;
     }
 
     public String getCoreHost() {
@@ -79,5 +82,9 @@ public final class ProxyConfig {
 
     public ClientChannelConfig getClientChannel() {
         return clientChannel;
+    }
+
+    public ListenerConfig getListener() {
+        return listener;
     }
 }
