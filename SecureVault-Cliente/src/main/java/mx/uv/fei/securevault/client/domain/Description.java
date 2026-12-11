@@ -16,7 +16,7 @@ public final class Description {
         }
         String normalizedValue = Normalizer.normalize(rawValue.replace("\r\n", "\n").trim(), Normalizer.Form.NFC);
         if (!VALID_FORMAT.matcher(normalizedValue).matches()) {
-            throw new IllegalArgumentException("La descripcion tiene formato inválidp");
+            throw new IllegalArgumentException("La descripcion tiene formato inválido");
         }
         this.value = normalizedValue;
     }

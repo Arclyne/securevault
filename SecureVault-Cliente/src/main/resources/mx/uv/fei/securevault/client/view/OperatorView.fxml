@@ -71,7 +71,7 @@
                     <TableColumn fx:id="folioTableColumn" text="Folio" prefWidth="260"/>
                     <TableColumn fx:id="amountTableColumn" text="Monto" prefWidth="90"/>
                     <TableColumn fx:id="beneficiaryTableColumn" text="Beneficiario" prefWidth="160"/>
-                    <TableColumn fx:id="sentAtTableColumn" text="Enviada" prefWidth="90"/>
+                    <TableColumn fx:id="sentAtTableColumn" text="Enviada (hora local)" prefWidth="130"/>
                 </columns>
             </TableView>
         </VBox>

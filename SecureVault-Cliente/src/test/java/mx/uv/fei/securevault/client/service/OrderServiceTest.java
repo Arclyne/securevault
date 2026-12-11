@@ -57,6 +57,25 @@ class OrderServiceTest {
     }
 
     @Test
+    void createOrder_ConfirmedAnswer_SendsFolio() throws IOException, ServerCallException {
+        RecordingChannel channel = new RecordingChannel(answer(CREATED, FOLIO));
+
+        new OrderService(channel).createOrder(session(), content(), SIGNATURE);
+
+        assertEquals(FOLIO, channel.lastRequest().get("folio").getAsString());
+    }
+
+    @Test
+    void createOrder_OneDocument_SendsDocumentName() throws IOException, ServerCallException {
+        RecordingChannel channel = new RecordingChannel(answer(CREATED, FOLIO));
+
+        new OrderService(channel).createOrder(session(), content(), SIGNATURE);
+
+        assertEquals(DOCUMENT_NAME, channel.lastRequest()
+                .getAsJsonArray("documents").get(0).getAsJsonObject().get("name").getAsString());
+    }
+
+    @Test
     void createOrder_IntegerAmount_SendsTwoDecimals() throws IOException, ServerCallException {
         RecordingChannel channel = new RecordingChannel(answer(CREATED, FOLIO));
 

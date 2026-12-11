@@ -7,6 +7,7 @@ import java.security.PrivateKey;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -52,21 +53,25 @@ public class OperatorController {
     private static final String KEY_NOT_OPENED_TEXT = "No se pudo abrir tu llave. Revisa la contraseña.";
     private static final String NOT_SIGNED_TEXT = "No se pudo firmar la orden.";
     private static final String SESSION_EXPIRED_TEXT = "Tu sesión ya no es válida. Inicia sesión otra vez.";
+    private static final String KEY_INCOMPLETE_TEXT = "Tu archivo de llave no tiene la llave de tu usuario.";
+    private static final String NO_DOCUMENT_CHOSEN_TEXT = "Elige el documento de respaldo";
+    private static final String UNCONFIRMED_TEXT = "No se supo si la orden llegó. Presiona \"Firmar y enviar orden\" "
+            + "para reenviarla con el mismo folio, o \"Limpiar\" para descartarla.";
+    private static final String ALREADY_SAVED_TEXT = "La orden ya estaba registrada. Folio: ";
     private static final int SESSION_REJECTED_CODE = 100;
+    private static final int PERMISSION_DENIED_CODE = 200;
+    private static final int INVALID_INPUT_CODE = 300;
+    private static final int INTEGRITY_FAILURE_CODE = 400;
+    private static final int SERVER_FAILURE_CODE = 500;
     private static final DateTimeFormatter SENT_AT_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
-    private static final Map<Integer, String> REJECTION_TEXTS = new HashMap<>();
-
-    static {
-        REJECTION_TEXTS.put(200, "Tu usuario no puede crear órdenes.");
-        REJECTION_TEXTS.put(300, "El servidor rechazó un dato de la orden. Revisa los campos.");
-        REJECTION_TEXTS.put(400, "La firma no coincide con la llave registrada de tu usuario.");
-        REJECTION_TEXTS.put(500, "El servidor no pudo guardar la orden. Revisa que tu llave pública esté cargada.");
-    }
+    private static final Map<Integer, String> REJECTION_TEXTS = rejectionTexts();
 
     private final ViewNavigator navigator;
     private final UserSession session;
     private final OrderService orderService;
     private SupportingDocument selectedDocument;
+    private OrderContent unconfirmedOrder;
+    private byte[] unconfirmedSignature;
 
     @FXML
     private Label sessionUserLabel;
@@ -105,6 +110,16 @@ public class OperatorController {
         this.navigator = navigator;
         this.session = session;
         this.orderService = orderService;
+    }
+
+    private static Map<Integer, String> rejectionTexts() {
+        Map<Integer, String> texts = new HashMap<>();
+        texts.put(PERMISSION_DENIED_CODE, "Tu usuario no puede crear órdenes.");
+        texts.put(INVALID_INPUT_CODE, "El servidor rechazó un dato de la orden. Revisa los campos.");
+        texts.put(INTEGRITY_FAILURE_CODE, "La firma no coincide con la llave registrada de tu usuario.");
+        texts.put(SERVER_FAILURE_CODE, "El servidor no pudo guardar la orden. Revisa que tu llave pública esté cargada.");
+
+        return Collections.unmodifiableMap(texts);
     }
 
     @FXML
@@ -166,7 +181,14 @@ public class OperatorController {
         beneficiaryTextField.clear();
         descriptionTextArea.clear();
         clearDocument();
+        discardUnconfirmedOrder();
+        setInputsDisabled(false);
         statusLabel.setText("");
+    }
+
+    private void discardUnconfirmedOrder() {
+        unconfirmedOrder = null;
+        unconfirmedSignature = null;
     }
 
     private void clearDocument() {
@@ -177,11 +199,21 @@ public class OperatorController {
 
     @FXML
     private void signAndSendOrder() {
+        if (unconfirmedOrder != null) {
+            sendOrder(unconfirmedOrder, unconfirmedSignature);
+        } else {
+            signAndSendNewOrder();
+        }
+    }
+
+    private void signAndSendNewOrder() {
         try {
             OrderContent content = readOrderContent();
             sendOrder(content, signOrder(content));
-        } catch (IllegalArgumentException | IllegalStateException e) {
+        } catch (IllegalArgumentException e) {
             statusLabel.setText(e.getMessage());
+        } catch (IllegalStateException e) {
+            statusLabel.setText(KEY_INCOMPLETE_TEXT);
         } catch (IOException e) {
             statusLabel.setText(KEY_NOT_OPENED_TEXT);
         } catch (GeneralSecurityException e) {
@@ -194,7 +226,7 @@ public class OperatorController {
         Beneficiary beneficiary = new Beneficiary(beneficiaryTextField.getText());
         Description description = new Description(descriptionTextArea.getText());
         if (selectedDocument == null) {
-            throw new IllegalArgumentException("Elige el documento de respaldo");
+            throw new IllegalArgumentException(NO_DOCUMENT_CHOSEN_TEXT);
         }
 
         return new OrderContent(UUID.randomUUID().toString(), amount, beneficiary, description, selectedDocument);
@@ -227,32 +259,56 @@ public class OperatorController {
     }
 
     private void sendOrder(OrderContent content, byte[] signature) {
-        setFormDisabled(true);
+        boolean isRetry = unconfirmedOrder != null;
+        setSending(true);
         statusLabel.setText(SENDING_TEXT);
         BackgroundWork.run(() -> orderService.createOrder(session, content, signature),
-                folio -> orderAccepted(content), this::orderRejected);
+                folio -> orderAccepted(content, SENT_TEXT),
+                e -> orderRejected(new UnconfirmedOrder(content, signature, isRetry), e));
     }
 
-    private void orderAccepted(OrderContent content) {
+    private void orderAccepted(OrderContent content, String message) {
         requesterOrdersTableView.getItems().add(0, new SentOrder(content.getFolio(), content.getAmountText(),
                 content.getBeneficiary(), LocalTime.now().format(SENT_AT_FORMAT)));
+        setSending(false);
         clearOrderForm();
-        setFormDisabled(false);
-        statusLabel.setText(SENT_TEXT + content.getFolio());
+        statusLabel.setText(message + content.getFolio());
     }
 
-    private void orderRejected(ServerCallException failure) {
-        if (failure.getCode() == SESSION_REJECTED_CODE) {
+    private void orderRejected(UnconfirmedOrder order, ServerCallException failure) {
+        int code = failure.getCode();
+        if (code == SESSION_REJECTED_CODE) {
             navigator.showLogin(SESSION_EXPIRED_TEXT);
+        } else if (code == INVALID_INPUT_CODE && order.isRetry()) {
+            orderAccepted(order.getContent(), ALREADY_SAVED_TEXT);
+        } else if (code == ServerCallException.NO_CODE) {
+            keepUnconfirmed(order);
         } else {
-            setFormDisabled(false);
-            statusLabel.setText(REJECTION_TEXTS.getOrDefault(failure.getCode(), failure.getMessage()));
+            discardUnconfirmedOrder();
+            setSending(false);
+            statusLabel.setText(REJECTION_TEXTS.getOrDefault(code, failure.getMessage()));
         }
     }
 
-    private void setFormDisabled(boolean disabled) {
-        signAndSendOrderButton.setDisable(disabled);
-        clearFormButton.setDisable(disabled);
+    private void keepUnconfirmed(UnconfirmedOrder order) {
+        unconfirmedOrder = order.getContent();
+        unconfirmedSignature = order.getSignature();
+        setSending(false);
+        setInputsDisabled(true);
+        statusLabel.setText(UNCONFIRMED_TEXT);
+    }
+
+    private void setSending(boolean sending) {
+        signAndSendOrderButton.setDisable(sending);
+        clearFormButton.setDisable(sending);
+        logOutButton.setDisable(sending);
+        setInputsDisabled(sending);
+    }
+
+    private void setInputsDisabled(boolean disabled) {
+        amountTextField.setDisable(disabled);
+        beneficiaryTextField.setDisable(disabled);
+        descriptionTextArea.setDisable(disabled);
         selectDocumentButton.setDisable(disabled);
     }
 
