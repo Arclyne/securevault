@@ -212,16 +212,28 @@ Orden de las revisiones del Core:
    - el autorizador no es el solicitante (E-05);
    - la firma del autorizador se verifica.
    Si algo falla aquí, no se gasta el código TOTP.
-3. El código TOTP, con el anti-reuso y el bloqueo del login. Un código equivocado cuenta como intento fallido; uno correcto que ya se usó (por ejemplo, en el login de ese mismo paso de 30 s) no cuenta, pero se rechaza. Si la cuenta queda bloqueada o inactiva, el Core también revoca el token.
+3. El código TOTP, con el anti-reuso y el bloqueo del login. Un código equivocado cuenta como intento fallido; uno correcto que ya se usó (por ejemplo, en el login de ese mismo paso de 30 s) no cuenta, pero se rechaza. Si la cuenta no existe, queda bloqueada o está inactiva, el Core también revoca el token de esa petición.
 4. En una sola transacción con la bitácora: se repite la revisión 2 y se guarda la decisión con `UPDATE … WHERE estado = 'PENDIENTE' AND solicitante_id <> autorizador`. `fecha_decision` guarda `decidedAt`.
 
 Respuesta: `{"status":"OK","data":{"message":"ORDER_DECIDED","folio":"...","status":"APROBADA","decidedAt":"..."}}`.
 
-En la bitácora queda `ORDEN_APROBADA` u `ORDEN_DENEGADA` con el folio y `decidedAt`. Cada rechazo deja `DICTAMEN_RECHAZADO` con la razón y el folio.
+En la bitácora queda `ORDEN_APROBADA` u `ORDEN_DENEGADA` con el folio y `decidedAt`. `ORDEN_DENEGADA` es el dictamen que deja la orden en `RECHAZADA`; no confundir con `ORDEN_RECHAZADA`, que es una creación de orden que el Core no aceptó.
+
+Qué entrada deja cada rechazo:
+
+| Caso | Entrada |
+|---|---|
+| `decidedAt` fuera del margen, orden inexistente o ya decidida, autorizador = solicitante, firma inválida, TOTP no aceptado, falla de la base al revisar, confirmar o guardar | `DICTAMEN_RECHAZADO` con usuario, razón y folio |
+| La orden no pasa la revisión de integridad (antes o dentro de la transacción) | `ORDEN_ALTERADA` con el tipo de alteración |
+| Token inválido, revocado o de una cuenta que cambió | `SESION_RECHAZADA` |
+| El rol no es AUTORIZADOR | `PERMISO_DENEGADO` |
+| Un campo falta o no cumple su formato | `SOLICITUD_RECHAZADA` (como en `CREATE_ORDER`) |
+
+Si la revocación del token falla después de un bloqueo, la razón termina en `_SESSION_NOT_REVOKED`.
 
 | Código | Cuándo |
 |---|---|
-| 100 | Token inválido, revocado o de una cuenta que cambió; o el código TOTP no se aceptó (`BAD_TOTP`, `CODE_ALREADY_USED`, `LOCKED`, `ACCOUNT_LOCKED`) |
+| 100 | Token inválido, revocado o de una cuenta que cambió; o el código TOTP no se aceptó. La razón (`BAD_TOTP`, `CODE_ALREADY_USED`, `LOCKED`, `ACCOUNT_LOCKED`, `INACTIVE`, `UNKNOWN_USER`, `UNREADABLE_TOTP_SECRET`) solo queda en la bitácora; el cliente recibe 100 y debe pedir el código otra vez una sola vez y, si vuelve a fallar, regresar al login |
 | 200 | El rol no es AUTORIZADOR, o el autorizador es el solicitante de la orden |
 | 300 | Un campo falta o no cumple su formato, `decidedAt` está fuera del margen, no hay una orden con ese folio, o la orden ya no está `PENDIENTE` |
 | 400 | La firma del autorizador no se verifica, o la orden no pasa la revisión de integridad (en ese caso se registra `ORDEN_ALTERADA`). El Core cierra la conexión |
@@ -229,6 +241,8 @@ En la bitácora queda `ORDEN_APROBADA` u `ORDEN_DENEGADA` con el folio y `decide
 
 Límites conocidos:
 
-- `decidedAt` no se compara con la fecha de creación de la orden. Con el margen de 120 s puede quedar hasta unos 4 minutos antes. La hora del Core queda en la bitácora.
+- `decidedAt` no se compara con la fecha de creación de la orden. Con el margen de 120 s puede quedar hasta 120 s antes. La hora del Core queda en la bitácora.
+- Al bloquearse la cuenta solo se revoca el token de esa petición. Otros tokens del mismo usuario siguen sirviendo para consultar, pero `DECIDE_ORDER` los rechaza mientras dure el bloqueo.
+- Una firma de autorizador inválida responde 400 y cierra la conexión, igual que en `CREATE_ORDER`.
 - Al leer una orden ya decidida, todavía no se verifica `firma_autorizador`. Esa revisión le toca al auditor (T-07j).
 - Una firma de un dictamen que no se guardó sigue siendo válida mientras `decidedAt` esté dentro del margen.

@@ -67,6 +67,10 @@ public final class TestDeciders {
         lookup.removeAll();
     }
 
+    public void breakDatabase() {
+        lookup.breakDatabase();
+    }
+
     public void refuseDecisions() {
         store.refuseDecisions();
     }

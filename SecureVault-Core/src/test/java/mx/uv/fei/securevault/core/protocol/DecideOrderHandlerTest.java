@@ -9,7 +9,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.Optional;
 
 import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.core.domain.Decision;
@@ -40,6 +39,8 @@ public class DecideOrderHandlerTest {
     private static final String BAD_TOTP_REASON = "BAD_TOTP";
     private static final String NOT_PENDING_REASON = "ORDER_NOT_PENDING";
     private static final int NO_TOTP_STEPS = 0;
+    private static final int ONE_DECISION = 1;
+    private static final int ONE_TOTP_STEP = 1;
 
     private MutableClock clock;
     private RecordingAuditTrail trail;
@@ -93,7 +94,7 @@ public class DecideOrderHandlerTest {
     public void handle_ValidApproval_StoresDecision() throws Exception {
         handler().handle(request, context);
 
-        assertEquals(1, deciders.getRecordedDecisions().size());
+        assertEquals(ONE_DECISION, deciders.getRecordedDecisions().size());
     }
 
     @Test
@@ -117,6 +118,58 @@ public class DecideOrderHandlerTest {
 
         assertEquals(OrderStatus.APPROVED.getDatabaseValue(),
                 handler().handle(edge, context).get(GetOrderHandler.STATUS_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_DecisionAtFutureWindowEdge_IsAccepted() throws Exception {
+        clock.setInstant(DECIDED_AT.minus(DecideOrderHandler.MAX_DECISION_SKEW));
+        JsonObject edge = requestFor(Decision.APPROVE, TestDecisions.DECIDED_AT, currentCode());
+
+        assertEquals(OrderStatus.APPROVED.getDatabaseValue(),
+                handler().handle(edge, context).get(GetOrderHandler.STATUS_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_DecisionOutOfWindow_LeavesTotpCodeUnused() throws Exception {
+        clock.setInstant(DECIDED_AT.plus(JUST_OUTSIDE_WINDOW));
+        attempt(request);
+
+        assertEquals(NO_TOTP_STEPS, credentials.getTotpStepRequests());
+    }
+
+    @Test
+    public void handle_DecisionOutOfWindow_StoresNothing() throws Exception {
+        clock.setInstant(DECIDED_AT.plus(JUST_OUTSIDE_WINDOW));
+        attempt(request);
+
+        assertEquals(Collections.emptyList(), deciders.getRecordedDecisions());
+    }
+
+    @Test
+    public void handle_ValidApproval_ReturnsFolio() throws Exception {
+        assertEquals(TestOrders.FOLIO,
+                handler().handle(request, context).get(CreateOrderParser.FOLIO_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_ValidApproval_ReturnsDecidedAt() throws Exception {
+        assertEquals(TestDecisions.DECIDED_AT,
+                handler().handle(request, context).get(DecideOrderParser.DECIDED_AT_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_UnavailableDatabase_RejectsReviewFailed() throws Exception {
+        deciders.breakDatabase();
+
+        assertEquals(DecideOrderHandler.REVIEW_FAILED_REASON, decisionRejectionOf(request).getReason());
+    }
+
+    @Test
+    public void handle_UnavailableDatabase_LeavesTotpCodeUnused() throws Exception {
+        deciders.breakDatabase();
+        attempt(request);
+
+        assertEquals(NO_TOTP_STEPS, credentials.getTotpStepRequests());
     }
 
     @Test
@@ -225,12 +278,28 @@ public class DecideOrderHandlerTest {
     }
 
     @Test
+    public void handle_FailingAuditTrail_RejectsStorageFailed() throws Exception {
+        DecideOrderHandler target = new DecideOrderHandler(clock, deciders.getDecider(), confirmationStep(),
+                new FailingAuditTrail());
+
+        assertEquals(DecideOrderHandler.STORAGE_FAILED_REASON, rejectionWith(target, request).getReason());
+    }
+
+    @Test
     public void handle_FailingAuditTrail_RejectsAsInternal() throws Exception {
         DecideOrderHandler target = new DecideOrderHandler(clock, deciders.getDecider(), confirmationStep(),
                 new FailingAuditTrail());
 
-        assertEquals(ErrorCategory.INTERNAL, assertThrows(RequestRejectedException.class,
-                () -> target.handle(request, context)).getCategory());
+        assertEquals(ErrorCategory.INTERNAL, categoryWith(target, request));
+    }
+
+    @Test
+    public void handle_FailingAuditTrail_SpendsTotpCode() throws Exception {
+        DecideOrderHandler target = new DecideOrderHandler(clock, deciders.getDecider(), confirmationStep(),
+                new FailingAuditTrail());
+        categoryWith(target, request);
+
+        assertEquals(ONE_TOTP_STEP, credentials.getTotpStepRequests());
     }
 
     private DecideOrderHandler handler() {
@@ -263,25 +332,22 @@ public class DecideOrderHandlerTest {
     }
 
     private ErrorCategory categoryOf(JsonObject target) {
-        DecideOrderHandler built = handler();
+        return categoryWith(handler(), target);
+    }
 
+    private ErrorCategory categoryWith(DecideOrderHandler built, JsonObject target) {
         return assertThrows(RequestRejectedException.class, () -> built.handle(target, context)).getCategory();
     }
 
     private DecisionRejection decisionRejectionOf(JsonObject target) {
-        DecideOrderHandler built = handler();
+        return rejectionWith(handler(), target);
+    }
 
+    private DecisionRejection rejectionWith(DecideOrderHandler built, JsonObject target) {
         return assertThrows(DecisionRejectedException.class, () -> built.handle(target, context)).getRejection();
     }
 
-    private Optional<ErrorCategory> attempt(JsonObject target) {
-        Optional<ErrorCategory> category = Optional.empty();
-        try {
-            handler().handle(target, context);
-        } catch (RequestRejectedException e) {
-            category = Optional.of(e.getCategory());
-        }
-
-        return category;
+    private void attempt(JsonObject target) {
+        categoryOf(target);
     }
 }

@@ -22,8 +22,8 @@ public final class DecideOrderHandler implements ActionHandler {
     public static final Duration MAX_DECISION_SKEW = Duration.ofSeconds(120);
     public static final String OUT_OF_WINDOW_REASON = "DECISION_OUT_OF_WINDOW";
     private static final String MISSING_SESSION_MESSAGE = "Order decision reached the handler without a session";
-    private static final String REVIEW_FAILED_MESSAGE = "Order could not be reviewed";
-    private static final String STORAGE_FAILED_MESSAGE = "Decision could not be stored with its audit entry";
+    public static final String REVIEW_FAILED_REASON = "REVIEW_FAILED";
+    public static final String STORAGE_FAILED_REASON = "STORAGE_FAILED";
 
     private final DecideOrderParser parser = new DecideOrderParser();
     private final Clock clock;
@@ -58,7 +58,7 @@ public final class DecideOrderHandler implements ActionHandler {
         Instant decidedAt = decision.getTerms().getDecidedAt().getInstant();
         if (decidedAt.isBefore(now.minus(MAX_DECISION_SKEW)) || decidedAt.isAfter(now.plus(MAX_DECISION_SKEW))) {
             throw new DecisionRejectedException(ErrorCategory.INVALID_INPUT,
-                    new DecisionRejection(session.getUsername(), decision.getFolio(), OUT_OF_WINDOW_REASON));
+                    DecisionRejection.of(session, decision, OUT_OF_WINDOW_REASON));
         }
     }
 
@@ -69,8 +69,9 @@ public final class DecideOrderHandler implements ActionHandler {
             throw DecisionRefusals.rejectionFor(e, session, decision);
         } catch (OrderTamperedException e) {
             throw new TamperedOrderException(session, e);
-        } catch (SQLException | GeneralSecurityException e) {
-            throw new RequestRejectedException(ErrorCategory.INTERNAL, REVIEW_FAILED_MESSAGE, e);
+        } catch (SQLException | GeneralSecurityException | IllegalStateException e) {
+            throw new DecisionRejectedException(ErrorCategory.INTERNAL,
+                    DecisionRejection.of(session, decision, REVIEW_FAILED_REASON), e);
         }
     }
 
@@ -81,7 +82,8 @@ public final class DecideOrderHandler implements ActionHandler {
         } catch (OrderRefusedException e) {
             throw DecisionRefusals.rejectionFor(e, session, decision);
         } catch (AuditFailureException e) {
-            throw new RequestRejectedException(ErrorCategory.INTERNAL, STORAGE_FAILED_MESSAGE, e);
+            throw new DecisionRejectedException(ErrorCategory.INTERNAL,
+                    DecisionRejection.of(session, decision, STORAGE_FAILED_REASON), e);
         }
     }
 

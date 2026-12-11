@@ -387,15 +387,8 @@ public class AuditLogTest {
         return new DecisionRejection(Username.of(USER), Folio.of(FOLIO), BAD_TOTP_REASON);
     }
 
-    private Optional<OrderRefusedException> attemptDecision(RecordingDecisionWrite write)
-            throws AuditFailureException {
-        Optional<OrderRefusedException> refusal = Optional.empty();
-        try {
-            auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, write);
-        } catch (OrderRefusedException e) {
-            refusal = Optional.of(e);
-        }
-
-        return refusal;
+    private void attemptDecision(RecordingDecisionWrite write) {
+        assertThrows(OrderRefusedException.class,
+                () -> auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, write));
     }
 }

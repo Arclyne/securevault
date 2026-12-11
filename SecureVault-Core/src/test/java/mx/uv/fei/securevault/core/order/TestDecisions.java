@@ -1,6 +1,7 @@
 package mx.uv.fei.securevault.core.order;
 
 
+import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.time.Instant;
@@ -49,6 +50,10 @@ public final class TestDecisions {
 
     static DecisionTerms terms(Decision decision) {
         return new DecisionTerms(decision, OrderTimestamp.of(DECIDED_AT));
+    }
+
+    public static SignedDecision approval() throws GeneralSecurityException, IOException {
+        return signed(TestOrders.opened(), Decision.APPROVE);
     }
 
     static SignedDecision signed(OpenedOrder order, Decision decision) throws GeneralSecurityException {

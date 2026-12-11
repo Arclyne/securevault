@@ -7,6 +7,7 @@ import java.util.Map;
 
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
+import mx.uv.fei.securevault.core.order.OrderTamperedException;
 import mx.uv.fei.securevault.core.order.SignedDecision;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 import mx.uv.fei.securevault.core.session.SessionFailure;
@@ -25,12 +26,16 @@ final class DecisionRefusals {
                                                  SignedDecision decision) {
         OrderRefusal reason = refusal.getRefusal();
         SessionProblem problem = SESSION_PROBLEMS.get(reason);
-        RequestRejectedException rejection = new DecisionRejectedException(
-                CATEGORIES.getOrDefault(reason, ErrorCategory.INTERNAL),
-                new DecisionRejection(session.getUsername(), decision.getFolio(), reason.name()), refusal);
+        Throwable cause = refusal.getCause();
+        RequestRejectedException rejection;
         if (problem != null) {
             rejection = new SessionRejectedException(new SessionRejection(Action.DECIDE_ORDER,
                     SessionFailure.forSession(problem, session)));
+        } else if (cause instanceof OrderTamperedException) {
+            rejection = new TamperedOrderException(session, (OrderTamperedException) cause);
+        } else {
+            rejection = new DecisionRejectedException(CATEGORIES.getOrDefault(reason, ErrorCategory.INTERNAL),
+                    DecisionRejection.of(session, decision, reason.name()), refusal);
         }
 
         return rejection;
@@ -52,6 +57,7 @@ final class DecisionRefusals {
         categories.put(OrderRefusal.NOT_AUTHORIZER, ErrorCategory.PERMISSION);
         categories.put(OrderRefusal.INVALID_SIGNATURE, ErrorCategory.INTEGRITY);
         categories.put(OrderRefusal.ORDER_TAMPERED, ErrorCategory.INTEGRITY);
+        categories.put(OrderRefusal.PUBLIC_KEY_UNAVAILABLE, ErrorCategory.INTERNAL);
 
         return Collections.unmodifiableMap(categories);
     }

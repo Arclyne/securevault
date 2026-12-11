@@ -3,6 +3,8 @@ package mx.uv.fei.securevault.core.protocol;
 
 import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.Username;
+import mx.uv.fei.securevault.core.order.SignedDecision;
+import mx.uv.fei.securevault.core.session.SessionClaims;
 
 
 public final class DecisionRejection {
@@ -15,6 +17,10 @@ public final class DecisionRejection {
         this.authorizer = authorizer;
         this.folio = folio;
         this.reason = reason;
+    }
+
+    public static DecisionRejection of(SessionClaims session, SignedDecision decision, String reason) {
+        return new DecisionRejection(session.getUsername(), decision.getFolio(), reason);
     }
 
     public Username getAuthorizer() {

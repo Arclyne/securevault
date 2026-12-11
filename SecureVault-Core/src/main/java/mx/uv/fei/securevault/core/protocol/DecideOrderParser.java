@@ -22,16 +22,23 @@ public final class DecideOrderParser {
     public DecideOrderRequest parse(JsonObject request) throws RequestRejectedException {
         DecideOrderRequest parsed;
         try {
-            DecisionTerms terms = new DecisionTerms(Decision.fromProtocolValue(JsonFields.text(request,
-                    DECISION_FIELD)), OrderTimestamp.of(JsonFields.text(request, DECIDED_AT_FIELD)));
             SignedDecision decision = new SignedDecision(Folio.of(JsonFields.text(request,
-                    CreateOrderParser.FOLIO_FIELD)), terms,
-                    OrderSignature.of(CanonicalBase64.decode(JsonFields.text(request, SIGNATURE_FIELD))));
+                    CreateOrderParser.FOLIO_FIELD)), termsOf(request), signatureOf(request));
             parsed = new DecideOrderRequest(decision, TotpCode.of(JsonFields.text(request, TOTP_CODE_FIELD)));
         } catch (IllegalArgumentException e) {
             throw new RequestRejectedException(ErrorCategory.INVALID_INPUT, e.getMessage(), e);
         }
 
         return parsed;
+    }
+
+    private static DecisionTerms termsOf(JsonObject request) {
+        Decision decision = Decision.fromProtocolValue(JsonFields.text(request, DECISION_FIELD));
+
+        return new DecisionTerms(decision, OrderTimestamp.of(JsonFields.text(request, DECIDED_AT_FIELD)));
+    }
+
+    private static OrderSignature signatureOf(JsonObject request) {
+        return OrderSignature.of(CanonicalBase64.decode(JsonFields.text(request, SIGNATURE_FIELD)));
     }
 }

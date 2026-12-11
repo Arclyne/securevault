@@ -7,14 +7,14 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.Optional;
 
-import mx.uv.fei.securevault.core.protocol.AuditFailureException;
-import mx.uv.fei.securevault.core.protocol.AuditTrail;
 import mx.uv.fei.securevault.core.domain.Decision;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.order.DecisionWrite;
-import mx.uv.fei.securevault.core.protocol.DecisionRejection;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
 import mx.uv.fei.securevault.core.order.OrderWrite;
+import mx.uv.fei.securevault.core.protocol.AuditFailureException;
+import mx.uv.fei.securevault.core.protocol.AuditTrail;
+import mx.uv.fei.securevault.core.protocol.DecisionRejection;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
 import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
