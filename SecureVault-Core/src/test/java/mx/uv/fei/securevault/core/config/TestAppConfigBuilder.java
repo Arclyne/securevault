@@ -21,6 +21,7 @@ public final class TestAppConfigBuilder {
     private static final String DATABASE_URL = "jdbc:mysql://127.0.0.1:3306/securevault";
     private static final String DATABASE_USER = "securevault_app";
     private static final String DATABASE_PASSWORD = "secret";
+    private static final int MAX_CLOCK_SKEW_SECONDS = 30;
 
     private String keystorePath = DEFAULT_KEYSTORE;
     private String keystorePassword = DEFAULT_KEYSTORE_PASSWORD;
@@ -57,6 +58,6 @@ public final class TestAppConfigBuilder {
         return new AppConfig(HOST, EPHEMERAL_PORT, keystorePath, new Secret(keystorePassword.toCharArray()),
                 threadCount, MAX_LINE_BYTES, requestTimeoutMillis, connectionLifetimeMillis, DATABASE_URL,
                 DATABASE_USER, new Secret(DATABASE_PASSWORD.toCharArray()), TestProxySigner.keyId(),
-                TestProxySigner.key());
+                TestProxySigner.key(), MAX_CLOCK_SKEW_SECONDS);
     }
 }

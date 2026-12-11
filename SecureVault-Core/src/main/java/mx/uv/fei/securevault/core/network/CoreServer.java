@@ -3,6 +3,7 @@ package mx.uv.fei.securevault.core.network;
 
 import java.io.IOException;
 import java.net.Socket;
+import java.time.Clock;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -11,10 +12,8 @@ import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLServerSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
-import mx.uv.fei.securevault.core.protocol.ProxyAuthenticator;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
-import mx.uv.fei.securevault.core.protocol.TraceIdGenerator;
-import mx.uv.fei.securevault.core.security.MessageAuthenticator;
+import mx.uv.fei.securevault.core.protocol.RequestHandlerFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,9 +36,7 @@ public final class CoreServer {
         this.serverSocket = serverSocket;
         this.workers = new ThreadPoolExecutor(config.getThreadCount(), config.getThreadCount(),
                 IDLE_THREAD_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()));
-        this.requestHandler = new RequestHandler(
-                new ProxyAuthenticator(config.getProxyAccessKeyId(), new MessageAuthenticator(config.getProxyKey())),
-                new TraceIdGenerator());
+        this.requestHandler = RequestHandlerFactory.create(config, Clock.systemUTC());
         this.maxLineBytes = config.getMaxLineBytes();
         this.requestTimeoutMillis = config.getRequestTimeoutMillis();
         this.connectionLifetimeMillis = config.getConnectionLifetimeMillis();

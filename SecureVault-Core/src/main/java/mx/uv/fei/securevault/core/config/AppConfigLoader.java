@@ -27,6 +27,8 @@ public final class AppConfigLoader {
     public static final String PROXY_KEY_VARIABLE = "SV_PROXY_PSK";
     public static final String PROXY_ACCESS_KEY_ID_KEY = "proxy.access.key.id";
     public static final int MINIMUM_PROXY_KEY_BYTES = 32;
+    public static final String PROXY_MAX_CLOCK_SKEW_KEY = "proxy.max.clock.skew.seconds";
+    public static final int DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS = 30;
     public static final String SERVER_HOST_KEY = "server.host";
     public static final String SERVER_PORT_KEY = "server.port";
     public static final String SERVER_KEYSTORE_KEY = "server.keystore";
@@ -68,10 +70,12 @@ public final class AppConfigLoader {
         Secret databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
         AccessKeyId proxyAccessKeyId = readAccessKeyId(properties);
         SecretKey proxyKey = readProxyKey(environment);
+        int proxyMaxClockSkewSeconds = readPositive(properties, PROXY_MAX_CLOCK_SKEW_KEY,
+                DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS);
 
         return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, maxLineBytes,
                 requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword,
-                proxyAccessKeyId, proxyKey);
+                proxyAccessKeyId, proxyKey, proxyMaxClockSkewSeconds);
     }
 
     private static Properties readProperties(Path path) throws ConfigException {

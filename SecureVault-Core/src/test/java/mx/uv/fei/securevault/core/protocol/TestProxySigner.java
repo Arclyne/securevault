@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.core.protocol;
 
 
 import java.security.GeneralSecurityException;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
 
@@ -19,7 +20,6 @@ public final class TestProxySigner {
     public static final String KEY_ID = "proxy-01";
     public static final String ENCODED_KEY = "c2VjdXJldmF1bHQtcHJveHktdGVzdC1rZXktMzItYnl0ZXMh";
     public static final String PING_BODY = "{\"action\":\"PING\"}";
-    private static final long TEST_TIMESTAMP = 1765420000L;
 
     private TestProxySigner() {
     }
@@ -33,11 +33,16 @@ public final class TestProxySigner {
     }
 
     public static ProxyEnvelope envelopeFor(String body) throws GeneralSecurityException {
-        ProxyEnvelope unsigned = new ProxyEnvelope(KEY_ID, TEST_TIMESTAMP, UUID.randomUUID().toString(), body, "");
+        return envelopeFor(body, Instant.now().getEpochSecond(), UUID.randomUUID().toString());
+    }
+
+    public static ProxyEnvelope envelopeFor(String body, long timestamp, String nonce)
+            throws GeneralSecurityException {
+        ProxyEnvelope unsigned = new ProxyEnvelope(KEY_ID, timestamp, nonce, body, "");
         String signature = Base64.getEncoder().encodeToString(
                 new MessageAuthenticator(key()).sign(unsigned.getSignedContent()));
 
-        return new ProxyEnvelope(KEY_ID, TEST_TIMESTAMP, unsigned.getNonce(), body, signature);
+        return new ProxyEnvelope(KEY_ID, timestamp, nonce, body, signature);
     }
 
     public static String lineFor(String body) throws GeneralSecurityException {

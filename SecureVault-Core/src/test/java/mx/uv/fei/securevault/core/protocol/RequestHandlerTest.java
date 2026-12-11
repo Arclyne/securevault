@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
+
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import mx.uv.fei.securevault.core.security.MessageAuthenticator;
+import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -23,9 +25,7 @@ public class RequestHandlerTest {
 
     @BeforeEach
     public void createHandler() throws Exception {
-        ProxyAuthenticator authenticator = new ProxyAuthenticator(TestProxySigner.keyId(),
-                new MessageAuthenticator(TestProxySigner.key()));
-        requestHandler = new RequestHandler(authenticator, new TraceIdGenerator());
+        requestHandler = RequestHandlerFactory.create(new TestAppConfigBuilder().build(), Clock.systemUTC());
     }
 
     @Test
@@ -39,7 +39,7 @@ public class RequestHandlerTest {
     public void handle_SignedPing_ReturnsPongMessage() throws Exception {
         JsonObject response = responseOf(requestHandler.handle(TestProxySigner.lineFor(TestProxySigner.PING_BODY)));
 
-        assertEquals(RequestHandler.PONG_MESSAGE, response.get(ResponseFactory.MESSAGE_FIELD).getAsString());
+        assertEquals(PingHandler.PONG_MESSAGE, response.get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
 
     @Test
@@ -89,6 +89,26 @@ public class RequestHandlerTest {
         RequestOutcome outcome = requestHandler.handle(TestProxySigner.lineFor(UNKNOWN_ACTION_BODY));
 
         assertTrue(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_ReplayedLine_ReturnsIntegrityCode() throws Exception {
+        String line = TestProxySigner.lineFor(TestProxySigner.PING_BODY);
+        requestHandler.handle(line);
+
+        JsonObject response = responseOf(requestHandler.handle(line));
+
+        assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_ReplayedLine_ClosesConnection() throws Exception {
+        String line = TestProxySigner.lineFor(TestProxySigner.PING_BODY);
+        requestHandler.handle(line);
+
+        RequestOutcome outcome = requestHandler.handle(line);
+
+        assertFalse(outcome.isConnectionKept());
     }
 
     @Test

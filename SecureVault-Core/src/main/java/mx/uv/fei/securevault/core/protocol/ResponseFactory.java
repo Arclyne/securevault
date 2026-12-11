@@ -1,6 +1,9 @@
 package mx.uv.fei.securevault.core.protocol;
 
 
+import java.util.Map;
+
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 
@@ -11,10 +14,12 @@ public final class ResponseFactory {
     public static final String CODE_FIELD = "code";
     public static final String TRACE_ID_FIELD = "traceId";
 
-    public String success(String message) {
+    public String success(JsonObject payload) {
         JsonObject response = new JsonObject();
         response.addProperty(STATUS_FIELD, ResponseStatus.OK.getProtocolValue());
-        response.addProperty(MESSAGE_FIELD, message);
+        for (Map.Entry<String, JsonElement> field : payload.entrySet()) {
+            response.add(field.getKey(), field.getValue());
+        }
 
         return response.toString();
     }
