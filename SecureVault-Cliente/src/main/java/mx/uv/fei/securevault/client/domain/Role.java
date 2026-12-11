@@ -1,5 +1,7 @@
 package mx.uv.fei.securevault.client.domain;
 
+import java.util.Optional;
+
 
 public enum Role {
 
@@ -21,5 +23,16 @@ public enum Role {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public static Optional<Role> fromDatabaseValue(String value) {
+        Optional<Role> found = Optional.empty();
+        for (Role role : values()) {
+            if (role.databaseValue.equals(value)) {
+                found = Optional.of(role);
+            }
+        }
+
+        return found;
     }
 }

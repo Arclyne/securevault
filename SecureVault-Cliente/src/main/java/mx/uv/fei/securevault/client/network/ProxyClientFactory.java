@@ -1,24 +1,16 @@
-
 package mx.uv.fei.securevault.client.network;
 
+import java.io.IOException;
 import java.security.GeneralSecurityException;
-import java.security.PublicKey;
+
 
 public final class ProxyClientFactory {
 
     private ProxyClientFactory() {
     }
 
-    public static ProxyClient create()
-            throws Exception {
-
-        PublicKey proxyPublicKey =
-                ProxyCertificateLoader.load();
-
-        return new ProxyClient(
-                "127.0.0.1",
-                9500,
-                proxyPublicKey
-        );
+    public static ProxyClient create(ProxySettings settings) throws IOException, GeneralSecurityException {
+        return new ProxyClient(settings.getHost(), settings.getPort(),
+                ProxyCertificateLoader.load(settings.getCertificate()));
     }
 }

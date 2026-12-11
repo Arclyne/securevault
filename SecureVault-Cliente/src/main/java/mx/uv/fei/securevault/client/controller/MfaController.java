@@ -9,7 +9,12 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.GridPane;
+import mx.uv.fei.securevault.client.navigation.BackgroundWork;
 import mx.uv.fei.securevault.client.navigation.ViewNavigator;
+import mx.uv.fei.securevault.client.network.ServerCallException;
+import mx.uv.fei.securevault.client.service.SessionService;
+import mx.uv.fei.securevault.client.session.PendingLogin;
+import mx.uv.fei.securevault.client.session.UserSession;
 
 
 public class MfaController {
@@ -17,8 +22,14 @@ public class MfaController {
     private static final int CODE_LENGTH = 6;
     private static final int KEYPAD_COLUMNS = 3;
     private static final double KEY_SIZE = 60;
+    private static final int AUTHENTICATION_CODE = 100;
+    private static final String INCOMPLETE_CODE_MESSAGE = "Escribe los 6 dígitos del código";
+    private static final String REJECTED_LOGIN_MESSAGE =
+            "Usuario, contraseña o código incorrectos. Vuelve a iniciar sesión.";
 
     private final ViewNavigator navigator;
+    private final PendingLogin pendingLogin;
+    private final SessionService sessionService;
     private final char[] code = new char[CODE_LENGTH];
     private int typedDigits;
 
@@ -37,8 +48,10 @@ public class MfaController {
     @FXML
     private Label errorLabel;
 
-    public MfaController(ViewNavigator navigator) {
+    public MfaController(ViewNavigator navigator, PendingLogin pendingLogin, SessionService sessionService) {
         this.navigator = navigator;
+        this.pendingLogin = pendingLogin;
+        this.sessionService = sessionService;
     }
 
     @FXML
@@ -109,10 +122,35 @@ public class MfaController {
     @FXML
     private void confirmCode() {
         if (typedDigits != CODE_LENGTH) {
-            errorLabel.setText("Escribe los 6 dígitos del código");
+            errorLabel.setText(INCOMPLETE_CODE_MESSAGE);
         } else {
-            clearCode();
-            navigator.showHome();
+            submitCode();
         }
+    }
+
+    private void submitCode() {
+        char[] submitted = Arrays.copyOf(code, CODE_LENGTH);
+        clearCode();
+        keypadGridPane.setDisable(true);
+        confirmCodeButton.setDisable(true);
+        BackgroundWork.run(() -> logIn(submitted), navigator::startSession,
+                e -> navigator.showLogin(messageFor(e)));
+    }
+
+    private UserSession logIn(char[] submitted) throws ServerCallException {
+        try {
+            return sessionService.logIn(pendingLogin, submitted);
+        } finally {
+            Arrays.fill(submitted, '\0');
+        }
+    }
+
+    private static String messageFor(ServerCallException failure) {
+        String message = failure.getMessage();
+        if (failure.getCode() == AUTHENTICATION_CODE) {
+            message = REJECTED_LOGIN_MESSAGE;
+        }
+
+        return message;
     }
 }

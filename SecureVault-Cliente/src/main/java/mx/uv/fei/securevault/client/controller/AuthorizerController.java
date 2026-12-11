@@ -59,7 +59,7 @@ public class AuthorizerController {
 
     @FXML
     private void logOut() {
-        navigator.showLogin();
+        navigator.endSession();
     }
 
     @FXML
