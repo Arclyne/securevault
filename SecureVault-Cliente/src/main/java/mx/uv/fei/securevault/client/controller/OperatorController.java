@@ -10,7 +10,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -18,10 +17,7 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.beans.value.ObservableValue;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
@@ -48,6 +44,7 @@ public class OperatorController {
 
     private static final String NO_DOCUMENT_TEXT = "Ningún archivo elegido";
     private static final String NO_HASH_TEXT = "—";
+    private static final String SIGN_TITLE = "Firmar orden";
     private static final String SENDING_TEXT = "Enviando la orden...";
     private static final String SENT_TEXT = "Orden enviada. Folio: ";
     private static final String KEY_NOT_OPENED_TEXT = "No se pudo abrir tu llave. Revisa la contraseña.";
@@ -233,29 +230,13 @@ public class OperatorController {
     }
 
     private byte[] signOrder(OrderContent content) throws IOException, GeneralSecurityException {
-        char[] keyStorePassword = askKeyStorePassword();
+        char[] keyStorePassword = KeyStorePasswordDialog.ask(SIGN_TITLE);
         try {
             PrivateKey privateKey = UserKeyStore.loadPrivateKey(session.getUsername(), keyStorePassword);
             return DigitalSigner.sign(content.toSignedText(), privateKey);
         } finally {
             Arrays.fill(keyStorePassword, '\0');
         }
-    }
-
-    private char[] askKeyStorePassword() {
-        PasswordField keyStorePasswordField = new PasswordField();
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Firmar orden");
-        dialog.setHeaderText("Escribe la contraseña de tu llave para firmar la orden");
-        dialog.getDialogPane().setContent(keyStorePasswordField);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-        Optional<ButtonType> pressedButton = dialog.showAndWait();
-        char[] typedPassword = PasswordFieldReader.readAndClear(keyStorePasswordField);
-        if (!pressedButton.isPresent() || pressedButton.get() != ButtonType.OK) {
-            Arrays.fill(typedPassword, '\0');
-            throw new IllegalArgumentException("Firma cancelada");
-        }
-        return typedPassword;
     }
 
     private void sendOrder(OrderContent content, byte[] signature) {
