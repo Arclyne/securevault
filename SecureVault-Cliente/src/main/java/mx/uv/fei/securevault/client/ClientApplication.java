@@ -1,6 +1,7 @@
 package mx.uv.fei.securevault.client;
 
 import java.io.IOException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Paths;
 import java.security.GeneralSecurityException;
 
@@ -25,19 +26,28 @@ public class ClientApplication extends Application {
     private static final String START_FAILED_LOG = "The client could not prepare the proxy connection";
     private static final String START_FAILED_MESSAGE = "No se pudo preparar la conexión con el proxy: ";
 
+    private ViewNavigator navigator;
+
     @Override
     public void start(Stage primaryStage) {
         String configFile = System.getProperty(CONFIG_PROPERTY, DEFAULT_CONFIG);
         try {
             CoreConnection connection = new CoreConnection(
                     ProxyClientFactory.create(ProxySettingsLoader.load(Paths.get(configFile))));
-            ViewNavigator navigator = new ViewNavigator(primaryStage, new SessionService(connection));
+            navigator = new ViewNavigator(primaryStage, new SessionService(connection));
             navigator.showLogin();
             primaryStage.show();
-        } catch (IOException | GeneralSecurityException e) {
+        } catch (IOException | GeneralSecurityException | InvalidPathException e) {
             log.error(START_FAILED_LOG, e);
             new Alert(Alert.AlertType.ERROR, START_FAILED_MESSAGE + e.getMessage()).showAndWait();
             Platform.exit();
+        }
+    }
+
+    @Override
+    public void stop() {
+        if (navigator != null) {
+            navigator.endSessionNow();
         }
     }
 

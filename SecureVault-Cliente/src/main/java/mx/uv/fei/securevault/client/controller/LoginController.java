@@ -18,6 +18,7 @@ public class LoginController {
     private static final String INVALID_CREDENTIALS_MESSAGE = "Usuario o contraseña con formato inválido";
 
     private final ViewNavigator navigator;
+    private final String notice;
 
     @FXML
     private TextField usernameTextField;
@@ -28,8 +29,14 @@ public class LoginController {
     @FXML
     private Label errorLabel;
 
-    public LoginController(ViewNavigator navigator) {
+    public LoginController(ViewNavigator navigator, String notice) {
         this.navigator = navigator;
+        this.notice = notice;
+    }
+
+    @FXML
+    private void initialize() {
+        errorLabel.setText(notice);
     }
 
     @FXML

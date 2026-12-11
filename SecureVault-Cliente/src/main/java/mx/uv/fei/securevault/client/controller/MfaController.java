@@ -9,10 +9,12 @@ import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.GridPane;
+import mx.uv.fei.securevault.client.navigation.BackgroundWork;
 import mx.uv.fei.securevault.client.navigation.ViewNavigator;
 import mx.uv.fei.securevault.client.network.ServerCallException;
 import mx.uv.fei.securevault.client.service.SessionService;
 import mx.uv.fei.securevault.client.session.PendingLogin;
+import mx.uv.fei.securevault.client.session.UserSession;
 
 
 public class MfaController {
@@ -127,21 +129,28 @@ public class MfaController {
     }
 
     private void submitCode() {
+        char[] submitted = Arrays.copyOf(code, CODE_LENGTH);
+        clearCode();
+        keypadGridPane.setDisable(true);
+        confirmCodeButton.setDisable(true);
+        BackgroundWork.run(() -> logIn(submitted), navigator::startSession,
+                e -> navigator.showLogin(messageFor(e)));
+    }
+
+    private UserSession logIn(char[] submitted) throws ServerCallException {
         try {
-            navigator.startSession(sessionService.logIn(pendingLogin, code));
-        } catch (ServerCallException e) {
-            showFailure(e);
+            return sessionService.logIn(pendingLogin, submitted);
         } finally {
-            clearCode();
+            Arrays.fill(submitted, '\0');
         }
     }
 
-    private void showFailure(ServerCallException failure) {
+    private static String messageFor(ServerCallException failure) {
+        String message = failure.getMessage();
         if (failure.getCode() == AUTHENTICATION_CODE) {
-            errorLabel.setText(REJECTED_LOGIN_MESSAGE);
-        } else {
-            errorLabel.setText(failure.getMessage());
+            message = REJECTED_LOGIN_MESSAGE;
         }
-        confirmCodeButton.setDisable(true);
+
+        return message;
     }
 }

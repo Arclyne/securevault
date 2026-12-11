@@ -37,6 +37,7 @@ public class ViewNavigator {
     private final Map<Role, View> homeViews = new HashMap<>();
     private UserSession currentSession;
     private PendingLogin pendingLogin;
+    private String loginNotice = "";
 
     public ViewNavigator(Stage stage, SessionService sessionService) {
         this.stage = stage;
@@ -47,7 +48,12 @@ public class ViewNavigator {
     }
 
     public void showLogin() {
+        showLogin("");
+    }
+
+    public void showLogin(String notice) {
         currentSession = null;
+        loginNotice = notice;
         discardPendingLogin();
         showView(View.LOGIN);
     }
@@ -65,14 +71,29 @@ public class ViewNavigator {
     }
 
     public void endSession() {
+        UserSession closing = currentSession;
+        if (closing != null) {
+            BackgroundWork.run(() -> closeOnServer(closing), done -> showLogin(), e -> showLogin());
+        } else {
+            showLogin();
+        }
+    }
+
+    public void endSessionNow() {
         if (currentSession != null) {
             try {
-                sessionService.logOut(currentSession);
+                closeOnServer(currentSession);
             } catch (ServerCallException e) {
                 log.warn(LOGOUT_FAILED_MESSAGE, e);
             }
+            currentSession = null;
         }
-        showLogin();
+    }
+
+    private Boolean closeOnServer(UserSession session) throws ServerCallException {
+        sessionService.logOut(session);
+
+        return Boolean.TRUE;
     }
 
     private void discardPendingLogin() {
@@ -99,7 +120,7 @@ public class ViewNavigator {
     private Object createController(Class<?> controllerClass) {
         Object controller;
         if (controllerClass == LoginController.class) {
-            controller = new LoginController(this);
+            controller = new LoginController(this, loginNotice);
         } else if (controllerClass == MfaController.class) {
             controller = new MfaController(this, pendingLogin, sessionService);
         } else if (controllerClass == OperatorController.class) {

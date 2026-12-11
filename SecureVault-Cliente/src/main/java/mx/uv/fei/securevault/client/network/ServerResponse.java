@@ -59,7 +59,7 @@ public final class ServerResponse {
                 String.format(REJECTED_MESSAGE, code, traceId == null ? UNKNOWN_TRACE : traceId));
     }
 
-    static String textOf(JsonObject json, String field) {
+    public static String textOf(JsonObject json, String field) {
         JsonElement element = json.get(field);
         String text = null;
         if (element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()) {

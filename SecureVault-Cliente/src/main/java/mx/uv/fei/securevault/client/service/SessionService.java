@@ -4,8 +4,9 @@ import java.util.Arrays;
 
 import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.client.domain.Role;
-import mx.uv.fei.securevault.client.network.CoreConnection;
+import mx.uv.fei.securevault.client.network.RequestChannel;
 import mx.uv.fei.securevault.client.network.ServerCallException;
+import mx.uv.fei.securevault.client.network.ServerResponse;
 import mx.uv.fei.securevault.client.session.PendingLogin;
 import mx.uv.fei.securevault.client.session.UserSession;
 
@@ -22,9 +23,9 @@ public final class SessionService {
     private static final String ROLE_FIELD = "role";
     private static final String INCOMPLETE_ANSWER_MESSAGE = "El servidor no devolvió una sesión completa.";
 
-    private final CoreConnection connection;
+    private final RequestChannel connection;
 
-    public SessionService(CoreConnection connection) {
+    public SessionService(RequestChannel connection) {
         this.connection = connection;
     }
 
@@ -51,22 +52,13 @@ public final class SessionService {
     }
 
     private static UserSession sessionFrom(JsonObject data) throws ServerCallException {
-        String username = textOf(data, USERNAME_FIELD);
-        String token = textOf(data, TOKEN_FIELD);
-        Role role = Role.fromDatabaseValue(textOf(data, ROLE_FIELD)).orElse(null);
+        String username = ServerResponse.textOf(data, USERNAME_FIELD);
+        String token = ServerResponse.textOf(data, TOKEN_FIELD);
+        Role role = Role.fromDatabaseValue(ServerResponse.textOf(data, ROLE_FIELD)).orElse(null);
         if (username == null || token == null || role == null) {
             throw new ServerCallException(ServerCallException.NO_CODE, INCOMPLETE_ANSWER_MESSAGE);
         }
 
         return new UserSession(username, role, token);
-    }
-
-    static String textOf(JsonObject data, String field) {
-        String text = null;
-        if (data.has(field) && data.get(field).isJsonPrimitive()) {
-            text = data.get(field).getAsString();
-        }
-
-        return text;
     }
 }
