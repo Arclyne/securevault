@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 
+import mx.uv.fei.securevault.core.audit.AuditChainStatus;
 import mx.uv.fei.securevault.core.audit.AuditLog;
 import mx.uv.fei.securevault.core.audit.AuditLogFactory;
 import mx.uv.fei.securevault.core.audit.AuditVerification;
@@ -34,6 +35,8 @@ public final class Main {
     private static final String DATABASE_READY_LOG = "MySQL connection OK";
     private static final String AUDIT_UNAVAILABLE_LOG = "Could not verify the audit log: {}";
     private static final String AUDIT_CONSISTENT_LOG = "Audit log verified: {}";
+    private static final String AUDIT_ANCHOR_BEHIND_LOG =
+            "Audit anchor is behind the latest entry; rejections will fail if it is more than one entry behind";
     private static final String AUDIT_TAMPERED_LOG = "Audit log is NOT consistent: {} (first altered entry: {})";
     private static final String NO_ALTERED_ENTRY = "none";
 
@@ -44,8 +47,7 @@ public final class Main {
         String configPath = args.length > 0 ? args[0] : DEFAULT_CONFIG_FILE;
         try {
             AppConfig config = AppConfigLoader.load(configPath);
-            checkDatabase(config);
-            startServer(config, prepareAuditLog(config));
+            startServer(config);
         } catch (ConfigException e) {
             log.error(INVALID_CONFIG_LOG, e.getMessage());
             System.exit(EXIT_INVALID_CONFIG);
@@ -53,7 +55,7 @@ public final class Main {
             log.error(DATABASE_UNAVAILABLE_LOG, e.getSQLState(), e.getMessage());
             System.exit(EXIT_DATABASE_UNAVAILABLE);
         } catch (AuditFailureException e) {
-            log.error(AUDIT_UNAVAILABLE_LOG, e.getMessage(), e);
+            log.error(AUDIT_UNAVAILABLE_LOG, String.valueOf(e.getCause()));
             System.exit(EXIT_AUDIT_UNAVAILABLE);
         } catch (IOException | GeneralSecurityException e) {
             log.error(TLS_UNAVAILABLE_LOG, e.getMessage());
@@ -74,19 +76,22 @@ public final class Main {
     }
 
     private static void reportAuditChain(AuditVerification verification) {
-        if (verification.isConsistent()) {
-            log.info(AUDIT_CONSISTENT_LOG, verification.getStatus());
-        } else {
+        if (!verification.isConsistent()) {
             log.error(AUDIT_TAMPERED_LOG, verification.getStatus(),
                     verification.getBrokenEntryId().map(String::valueOf).orElse(NO_ALTERED_ENTRY));
+        } else if (verification.getStatus() == AuditChainStatus.ANCHOR_BEHIND) {
+            log.warn(AUDIT_ANCHOR_BEHIND_LOG);
+        } else {
+            log.info(AUDIT_CONSISTENT_LOG, verification.getStatus());
         }
     }
 
-    private static void startServer(AppConfig config, AuditLog auditLog)
-            throws IOException, GeneralSecurityException {
+    private static void startServer(AppConfig config)
+            throws SQLException, AuditFailureException, IOException, GeneralSecurityException {
         CoreServer server;
         try {
-            server = CoreServer.open(config, auditLog);
+            checkDatabase(config);
+            server = CoreServer.open(config, prepareAuditLog(config));
         } finally {
             config.getKeystorePassword().wipe();
         }

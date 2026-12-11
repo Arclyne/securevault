@@ -28,6 +28,7 @@ public final class TestAppConfigBuilder {
     private int threadCount = DEFAULT_THREAD_COUNT;
     private int requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MILLIS;
     private int connectionLifetimeMillis = DEFAULT_CONNECTION_LIFETIME_MILLIS;
+    private String databaseUrl = DATABASE_URL;
 
     public TestAppConfigBuilder withKeystore(Path path, String password) {
         keystorePath = path.toString();
@@ -54,9 +55,15 @@ public final class TestAppConfigBuilder {
         return this;
     }
 
+    public TestAppConfigBuilder withDatabaseUrl(String url) {
+        databaseUrl = url;
+
+        return this;
+    }
+
     public AppConfig build() {
         return new AppConfig(HOST, EPHEMERAL_PORT, keystorePath, new Secret(keystorePassword.toCharArray()),
-                threadCount, MAX_LINE_BYTES, requestTimeoutMillis, connectionLifetimeMillis, DATABASE_URL,
+                threadCount, MAX_LINE_BYTES, requestTimeoutMillis, connectionLifetimeMillis, databaseUrl,
                 DATABASE_USER, new Secret(DATABASE_PASSWORD.toCharArray()), TestProxySigner.keyId(),
                 TestProxySigner.key(), MAX_CLOCK_SKEW_SECONDS, TestProxySigner.key(), AUDIT_ANCHOR_FILE);
     }
