@@ -8,6 +8,5 @@ profile:
   name: qodana.recommended
 include:
   - name: CheckDependencyLicenses
-inspections:
-  - group: AllPqcInspections
-    enabled: false
+exclude:
+  - name: JavaKotlinUsingCryptographyCipherRSA
