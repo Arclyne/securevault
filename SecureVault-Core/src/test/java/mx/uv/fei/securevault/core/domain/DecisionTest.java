@@ -1,0 +1,56 @@
+package mx.uv.fei.securevault.core.domain;
+
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
+
+
+public class DecisionTest {
+
+    private static final String APPROVED_VALUE = "APROBADA";
+    private static final String REJECTED_VALUE = "RECHAZADA";
+    private static final String PENDING_VALUE = "PENDIENTE";
+    private static final String LOWERCASE_VALUE = "aprobada";
+
+    @Test
+    public void fromProtocolValue_Approved_ReturnsApprove() {
+        assertEquals(Decision.APPROVE, Decision.fromProtocolValue(APPROVED_VALUE));
+    }
+
+    @Test
+    public void fromProtocolValue_Rejected_ReturnsReject() {
+        assertEquals(Decision.REJECT, Decision.fromProtocolValue(REJECTED_VALUE));
+    }
+
+    @Test
+    public void fromProtocolValue_Pending_Throws() {
+        assertThrows(IllegalArgumentException.class, () -> Decision.fromProtocolValue(PENDING_VALUE));
+    }
+
+    @Test
+    public void fromProtocolValue_Lowercase_Throws() {
+        assertThrows(IllegalArgumentException.class, () -> Decision.fromProtocolValue(LOWERCASE_VALUE));
+    }
+
+    @Test
+    public void fromProtocolValue_Null_Throws() {
+        assertThrows(IllegalArgumentException.class, () -> Decision.fromProtocolValue(null));
+    }
+
+    @Test
+    public void getStatus_Approve_ReturnsApproved() {
+        assertEquals(OrderStatus.APPROVED, Decision.APPROVE.getStatus());
+    }
+
+    @Test
+    public void getStatus_Reject_ReturnsRejected() {
+        assertEquals(OrderStatus.REJECTED, Decision.REJECT.getStatus());
+    }
+
+    @Test
+    public void getProtocolValue_Reject_ReturnsSpanishValue() {
+        assertEquals(REJECTED_VALUE, Decision.REJECT.getProtocolValue());
+    }
+}

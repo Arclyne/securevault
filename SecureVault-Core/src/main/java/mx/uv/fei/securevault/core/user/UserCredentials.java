@@ -56,6 +56,10 @@ public final class UserCredentials {
         return lockedUntil;
     }
 
+    public boolean isLockedAt(Instant now) {
+        return lockedUntil.map(until -> until.isAfter(now)).orElse(false);
+    }
+
     public boolean isActive() {
         return active;
     }

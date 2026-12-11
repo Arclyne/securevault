@@ -7,8 +7,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
 
-import javax.crypto.AEADBadTagException;
-
 import mx.uv.fei.securevault.core.domain.Password;
 import mx.uv.fei.securevault.core.domain.TotpCode;
 import mx.uv.fei.securevault.core.domain.Username;
@@ -26,13 +24,15 @@ public final class LoginService {
 
     private final CredentialStore store;
     private final PasswordHasher hasher;
-    private final SecondFactor secondFactor;
+    private final SecondFactorCheck secondFactorCheck;
+    private final FailedAttemptRecorder failedAttempts;
     private final Clock clock;
 
     public LoginService(CredentialStore store, PasswordHasher hasher, SecondFactor secondFactor, Clock clock) {
         this.store = store;
         this.hasher = hasher;
-        this.secondFactor = secondFactor;
+        this.secondFactorCheck = new SecondFactorCheck(store, secondFactor);
+        this.failedAttempts = new FailedAttemptRecorder(store);
         this.clock = clock;
     }
 
@@ -57,27 +57,12 @@ public final class LoginService {
         LoginOutcome outcome;
         if (!account.isActive()) {
             outcome = LoginOutcome.INACTIVE;
-        } else if (isLocked(account, now)) {
+        } else if (account.isLockedAt(now)) {
             outcome = LoginOutcome.LOCKED;
         } else if (check != PasswordCheck.MATCH) {
-            outcome = registerFailure(account, now, LoginOutcome.BAD_PASSWORD);
+            outcome = failedAttempts.record(account, now, LoginOutcome.BAD_PASSWORD);
         } else {
-            outcome = conclude(account, now, checkSecondFactor(account, code, now));
-        }
-
-        return outcome;
-    }
-
-    private LoginOutcome checkSecondFactor(UserCredentials account, TotpCode code, Instant now)
-            throws SQLException, GeneralSecurityException {
-        LoginOutcome outcome = LoginOutcome.BAD_TOTP;
-        try {
-            Optional<Long> step = secondFactor.matchingStep(account, code, now);
-            if (step.isPresent() && store.recordTotpStep(account.getId(), step.get())) {
-                outcome = LoginOutcome.SUCCESS;
-            }
-        } catch (AEADBadTagException e) {
-            outcome = LoginOutcome.UNREADABLE_TOTP_SECRET;
+            outcome = conclude(account, now, secondFactorCheck.check(account, code, now));
         }
 
         return outcome;
@@ -89,35 +74,16 @@ public final class LoginService {
         if (secondFactorOutcome == LoginOutcome.SUCCESS) {
             outcome = admit(account, now);
         } else {
-            outcome = registerFailure(account, now, secondFactorOutcome);
+            outcome = failedAttempts.record(account, now, secondFactorOutcome);
         }
 
         return outcome;
-    }
-
-    private boolean isLocked(UserCredentials account, Instant now) {
-        return account.getLockedUntil().map(lockedUntil -> lockedUntil.isAfter(now)).orElse(false);
     }
 
     private LoginOutcome admit(UserCredentials account, Instant now) throws SQLException {
         LoginOutcome outcome = LoginOutcome.LOCKED;
         if (store.recordSuccessfulLogin(account.getId(), now)) {
             outcome = LoginOutcome.SUCCESS;
-        }
-
-        return outcome;
-    }
-
-    private LoginOutcome registerFailure(UserCredentials account, Instant now, LoginOutcome failure)
-            throws SQLException {
-        return store.recordFailedLogin(account.getId(), now).map(attempts -> outcomeOfFailure(attempts, failure))
-                .orElse(LoginOutcome.LOCKED);
-    }
-
-    private LoginOutcome outcomeOfFailure(int failedAttempts, LoginOutcome failure) {
-        LoginOutcome outcome = failure;
-        if (LockoutPolicy.locksAccount(failedAttempts)) {
-            outcome = LoginOutcome.ACCOUNT_LOCKED;
         }
 
         return outcome;
