@@ -15,6 +15,10 @@ public final class SignedOrderContent {
     }
 
     public static byte[] of(NewOrder order) {
+        return textOf(order).getBytes(StandardCharsets.UTF_8);
+    }
+
+    static String textOf(NewOrder order) {
         StringJoiner content = new StringJoiner(SEPARATOR);
         content.add(order.getFolio().getValue());
         content.add(order.getAmount().getValue());
@@ -24,6 +28,6 @@ public final class SignedOrderContent {
             content.add(document.getHash().getValue());
         }
 
-        return content.toString().getBytes(StandardCharsets.UTF_8);
+        return content.toString();
     }
 }

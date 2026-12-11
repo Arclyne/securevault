@@ -80,9 +80,9 @@ public final class InMemoryCredentialStore implements CredentialStore {
     }
 
     @Override
-    public synchronized boolean recordTotpStep(long userId, long step) {
+    public synchronized boolean recordTotpStep(long userId, long step, Instant now) {
         totpStepRequests++;
-        boolean updated = byId(userId).isActive() && lastTotpSteps.getOrDefault(userId, Long.MIN_VALUE) < step;
+        boolean updated = canUpdate(byId(userId), now) && lastTotpSteps.getOrDefault(userId, Long.MIN_VALUE) < step;
         if (updated) {
             lastTotpSteps.put(userId, step);
         }
@@ -104,7 +104,7 @@ public final class InMemoryCredentialStore implements CredentialStore {
     }
 
     private boolean canUpdate(UserCredentials account, Instant now) {
-        return account.isActive() && !isLocked(account, now);
+        return account.isActive() && !account.isLockedAt(now);
     }
 
     private Optional<Instant> lockFor(int attempts, Instant now) {
@@ -118,9 +118,6 @@ public final class InMemoryCredentialStore implements CredentialStore {
         return lockedUntil;
     }
 
-    private boolean isLocked(UserCredentials account, Instant now) {
-        return account.getLockedUntil().map(lockedUntil -> lockedUntil.isAfter(now)).orElse(false);
-    }
 
     private UserCredentials byId(long userId) {
         return accounts.values().stream().filter(account -> account.getId() == userId).findFirst()

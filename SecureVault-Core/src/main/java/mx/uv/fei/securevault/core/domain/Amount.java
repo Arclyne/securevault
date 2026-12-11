@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.core.domain;
 
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.regex.Pattern;
 
 
@@ -27,7 +28,7 @@ public final class Amount {
             throw new IllegalArgumentException(NOT_POSITIVE_MESSAGE);
         }
 
-        return new Amount(number.setScale(DECIMAL_PLACES).toPlainString());
+        return new Amount(number.setScale(DECIMAL_PLACES, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     public String getValue() {

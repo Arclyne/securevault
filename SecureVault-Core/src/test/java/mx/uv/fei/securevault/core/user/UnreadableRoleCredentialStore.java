@@ -27,7 +27,7 @@ public final class UnreadableRoleCredentialStore implements CredentialStore {
     }
 
     @Override
-    public boolean recordTotpStep(long userId, long step) {
+    public boolean recordTotpStep(long userId, long step, Instant now) {
         return false;
     }
 }

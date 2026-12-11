@@ -99,7 +99,7 @@ public final class AuditLog implements AuditTrail {
         AuditLogEntry entry = new AuditLogEntry(clock.instant(), Optional.of(session.getUsername().getValue()),
                 sourceIp, AuditAction.ORDER_CREATED, AuditResult.SUCCESS, FOLIO_LABEL + write.getFolio().getValue());
         try {
-            chain.<OrderRefusedException>appendAfter(connection -> {
+            chain.appendAfter(connection -> {
                 write.writeTo(connection);
 
                 return entry;
