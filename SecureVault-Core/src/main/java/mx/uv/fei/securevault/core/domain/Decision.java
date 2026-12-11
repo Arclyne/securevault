@@ -29,6 +29,17 @@ public enum Decision {
         return found.orElseThrow(() -> new IllegalArgumentException(INVALID_DECISION_MESSAGE));
     }
 
+    public static Optional<Decision> forStatus(OrderStatus status) {
+        Optional<Decision> found = Optional.empty();
+        for (Decision candidate : values()) {
+            if (candidate.status == status) {
+                found = Optional.of(candidate);
+            }
+        }
+
+        return found;
+    }
+
     public String getProtocolValue() {
         return protocolValue;
     }

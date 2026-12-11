@@ -11,7 +11,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Collections;
+import java.util.Optional;
 import java.util.UUID;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
@@ -43,6 +45,8 @@ public class OrderDecisionDatabaseTest {
     private static final String SQL_FIND_DECISION =
             "SELECT o.estado, u.usuario, o.fecha_decision FROM ordenes o "
                     + "JOIN usuarios u ON u.id = o.autorizador_id WHERE o.folio = ?";
+    private static final String SQL_FIND_ORDER_ID = "SELECT id FROM ordenes WHERE folio = ?";
+    private static final String ID_COLUMN = "id";
     private static final int FOLIO_PARAMETER = 1;
     private static final String STATUS_COLUMN = "estado";
     private static final String AUTHORIZER_COLUMN = "usuario";
@@ -95,6 +99,44 @@ public class OrderDecisionDatabaseTest {
     }
 
     @Test
+    public void findForAudit_DecidedOrder_ReadsDecisionTime() throws Exception {
+        Optional<StoredDecision> decision = auditedAfter(true).getDecision();
+
+        assertEquals(Optional.of(EXPECTED_DECIDED_AT.toInstant(ZoneOffset.UTC)),
+                decision.map(StoredDecision::getDecidedAt));
+    }
+
+    @Test
+    public void findForAudit_DecidedOrder_ReadsAuthorizerKey() throws Exception {
+        Optional<StoredDecision> decision = auditedAfter(true).getDecision();
+
+        assertTrue(decision.flatMap(StoredDecision::getAuthorizerKey).isPresent());
+    }
+
+    @Test
+    public void findForAudit_PendingOrder_HasNoDecision() throws Exception {
+        Optional<StoredDecision> decision = auditedAfter(false).getDecision();
+
+        assertFalse(decision.isPresent());
+    }
+
+    @Test
+    public void findOrderIds_InsertedOrder_IncludesIt() throws Exception {
+        boolean listed;
+        try (Connection connection = connectionFactory.open()) {
+            connection.setAutoCommit(false);
+            try {
+                insertOrder(connection);
+                listed = new StoredOrderRepository().findOrderIds(connection).contains(orderId(connection));
+            } finally {
+                connection.rollback();
+            }
+        }
+
+        assertTrue(listed);
+    }
+
+    @Test
     public void recordDecision_UnknownFolio_ReturnsFalse() throws Exception {
         boolean recorded;
         try (Connection connection = connectionFactory.open()) {
@@ -128,6 +170,38 @@ public class OrderDecisionDatabaseTest {
         }
 
         return row;
+    }
+
+    private AuditedOrder auditedAfter(boolean decided) throws Exception {
+        AuditedOrder audited;
+        try (Connection connection = connectionFactory.open()) {
+            connection.setAutoCommit(false);
+            try {
+                insertOrder(connection);
+                if (decided) {
+                    repository.recordDecision(connection, authorizerId, decisionOf(Decision.APPROVE));
+                }
+                audited = new StoredOrderRepository().findForAudit(connection, orderId(connection))
+                        .orElseThrow(IllegalStateException::new);
+            } finally {
+                connection.rollback();
+            }
+        }
+
+        return audited;
+    }
+
+    private long orderId(Connection connection) throws SQLException {
+        long orderId;
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_ORDER_ID)) {
+            statement.setString(FOLIO_PARAMETER, folio.getValue());
+            try (ResultSet result = statement.executeQuery()) {
+                result.next();
+                orderId = result.getLong(ID_COLUMN);
+            }
+        }
+
+        return orderId;
     }
 
     private boolean decideTwice() throws Exception {

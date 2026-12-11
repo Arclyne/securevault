@@ -4,6 +4,8 @@ package mx.uv.fei.securevault.core.domain;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
 
@@ -69,5 +71,20 @@ public class DecisionTest {
     @Test
     public void getProtocolValue_Reject_ReturnsSpanishValue() {
         assertEquals(REJECTED_VALUE, Decision.REJECT.getProtocolValue());
+    }
+
+    @Test
+    public void forStatus_Approved_ReturnsApprove() {
+        assertEquals(Optional.of(Decision.APPROVE), Decision.forStatus(OrderStatus.APPROVED));
+    }
+
+    @Test
+    public void forStatus_Rejected_ReturnsReject() {
+        assertEquals(Optional.of(Decision.REJECT), Decision.forStatus(OrderStatus.REJECTED));
+    }
+
+    @Test
+    public void forStatus_Pending_ReturnsEmpty() {
+        assertEquals(Optional.empty(), Decision.forStatus(OrderStatus.PENDING));
     }
 }

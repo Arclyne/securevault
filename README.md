@@ -309,4 +309,32 @@ Límites conocidos:
 - Se lee la tabla completa en cada verificación. Está bien para el tamaño de la demo; una tabla muy grande necesitaría leerla por partes.
 - Después de una alteración no hay forma de reiniciar la cadena: cada verificación posterior reporta la misma primera ruptura.
 
-La revisión de cada orden (CORRECTA o CORRUPTA) se agrega a esta misma respuesta en la siguiente subfase.
+### Revisión de las órdenes
+
+En la misma respuesta, después de la cadena, el Core revisa cada fila de `ordenes` (de la más vieja a la más nueva) y no corrige nada:
+
+1. Descifra monto, beneficiario, descripción y documentos con su AAD; revisa el SHA-256 de cada documento, la secuencia 1..3 y la firma del solicitante (la misma revisión de `GET_ORDER`).
+2. Si la orden está `APROBADA` o `RECHAZADA`, verifica `firma_autorizador` con la llave pública del autorizador sobre el texto de `DECIDE_ORDER`, usando el estado y `fecha_decision` guardados. Una orden `PENDIENTE` no debe tener datos de dictamen.
+
+```json
+{"orders":[{"id":7,"folio":"3f2b8c1e-...","verdict":"CORRUPTA","reason":"AUTHORIZER_SIGNATURE_INVALID"}],"corruptOrders":1}
+```
+
+| `reason` | Qué se encontró |
+|---|---|
+| `UNREADABLE_FIELD` | Un campo cifrado no se descifra (se cambió el texto cifrado o se movió de columna) |
+| `INVALID_VALUE` | Un valor descifrado o el estado no tienen el formato esperado, o el folio no es válido |
+| `DOCUMENT_SEQUENCE` | Faltan documentos o los índices están salteados |
+| `DOCUMENT_HASH_MISMATCH` | El SHA-256 guardado no coincide con el documento |
+| `REQUESTER_KEY_UNAVAILABLE` / `INVALID_SIGNATURE` | Falta la llave del solicitante o su firma no se verifica |
+| `DECISION_MISSING` | Orden decidida sin firma o fecha de dictamen, o pendiente con datos de dictamen |
+| `AUTHORIZER_KEY_UNAVAILABLE` / `AUTHORIZER_SIGNATURE_INVALID` | Falta la llave del autorizador o su firma no coincide con el estado, la fecha o los datos de la orden |
+| `UNREADABLE_ROW` | La fila no se pudo leer (por ejemplo, una fecha inválida); `folio` viene `null` |
+
+Cada orden `CORRUPTA` deja `ORDEN_ALTERADA` en la bitácora (con `id=N` en lugar del folio si la fila no se pudo leer). Si esa entrada no se puede escribir, se anota en el log del Core y la respuesta se entrega igual.
+
+Límites conocidos de esta parte:
+
+- Una orden borrada por completo no se detecta, porque no queda nada que revisar. Un borrado sí deja huella si la orden ya aparecía en la bitácora (`ORDEN_CREADA` con su folio).
+- Se hace una consulta por orden; está bien para el tamaño de la demo.
+- Un error de conexión a mitad de la revisión marcaría las órdenes restantes como `UNREADABLE_ROW`.

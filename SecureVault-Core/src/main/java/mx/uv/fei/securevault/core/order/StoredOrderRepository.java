@@ -16,7 +16,7 @@ import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.OrderStatus;
 
 
-final class StoredOrderRepository implements OrderLookup {
+final class StoredOrderRepository implements OrderLookup, OrderAuditLookup {
 
     private static final String SQL_FIND_PENDING =
             "SELECT o.folio, u.usuario, o.monto_cifrado, o.fecha_creacion FROM ordenes o "
@@ -26,6 +26,13 @@ final class StoredOrderRepository implements OrderLookup {
             "SELECT o.id, o.folio, u.usuario, u.llave_publica, o.monto_cifrado, o.beneficiario_cifrado, "
                     + "o.descripcion_cifrada, o.firma_solicitante, o.fecha_creacion, o.estado FROM ordenes o "
                     + "JOIN usuarios u ON u.id = o.solicitante_id WHERE o.folio = ?";
+    private static final String SQL_FIND_ORDER_IDS = "SELECT id FROM ordenes ORDER BY id";
+    private static final String SQL_FIND_ORDER_FOR_AUDIT =
+            "SELECT o.id, o.folio, u.usuario, u.llave_publica, o.monto_cifrado, o.beneficiario_cifrado, "
+                    + "o.descripcion_cifrada, o.firma_solicitante, o.fecha_creacion, o.estado, "
+                    + "a.llave_publica AS llave_autorizador, o.firma_autorizador, o.fecha_decision FROM ordenes o "
+                    + "JOIN usuarios u ON u.id = o.solicitante_id LEFT JOIN usuarios a ON a.id = o.autorizador_id "
+                    + "WHERE o.id = ?";
     private static final String SQL_FIND_DOCUMENTS =
             "SELECT indice, nombre_cifrado, hash, contenido_cifrado FROM orden_documentos "
                     + "WHERE orden_id = ? ORDER BY indice";
@@ -47,6 +54,9 @@ final class StoredOrderRepository implements OrderLookup {
     private static final String NAME_COLUMN = "nombre_cifrado";
     private static final String HASH_COLUMN = "hash";
     private static final String CONTENT_COLUMN = "contenido_cifrado";
+    private static final String AUTHORIZER_KEY_COLUMN = "llave_autorizador";
+    private static final String AUTHORIZER_SIGNATURE_COLUMN = "firma_autorizador";
+    private static final String DECIDED_AT_COLUMN = "fecha_decision";
 
     @Override
     public List<StoredSummary> findPending(Connection connection, int limit) throws SQLException {
@@ -77,6 +87,46 @@ final class StoredOrderRepository implements OrderLookup {
         }
 
         return order;
+    }
+
+    @Override
+    public List<Long> findOrderIds(Connection connection) throws SQLException {
+        List<Long> orderIds = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_ORDER_IDS);
+             ResultSet row = statement.executeQuery()) {
+            while (row.next()) {
+                orderIds.add(row.getLong(ID_COLUMN));
+            }
+        }
+
+        return orderIds;
+    }
+
+    @Override
+    public Optional<AuditedOrder> findForAudit(Connection connection, long orderId) throws SQLException {
+        Optional<AuditedOrder> order = Optional.empty();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_ORDER_FOR_AUDIT)) {
+            statement.setLong(ORDER_ID_PARAMETER, orderId);
+            try (ResultSet row = statement.executeQuery()) {
+                if (row.next()) {
+                    order = Optional.of(new AuditedOrder(readOrder(connection, row), readDecision(row)));
+                }
+            }
+        }
+
+        return order;
+    }
+
+    private static Optional<StoredDecision> readDecision(ResultSet row) throws SQLException {
+        LocalDateTime decidedAt = row.getObject(DECIDED_AT_COLUMN, LocalDateTime.class);
+        byte[] signature = row.getBytes(AUTHORIZER_SIGNATURE_COLUMN);
+        Optional<StoredDecision> decision = Optional.empty();
+        if (decidedAt != null && signature != null) {
+            decision = Optional.of(new StoredDecision(Optional.ofNullable(row.getBytes(AUTHORIZER_KEY_COLUMN)),
+                    signature, decidedAt.toInstant(ZoneOffset.UTC)));
+        }
+
+        return decision;
     }
 
     private StoredOrder readOrder(Connection connection, ResultSet row) throws SQLException {
