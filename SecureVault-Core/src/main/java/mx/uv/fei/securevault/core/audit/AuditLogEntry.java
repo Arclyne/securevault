@@ -9,6 +9,8 @@ import java.util.Optional;
 public final class AuditLogEntry {
 
     public static final int MAX_DETAIL_LENGTH = 255;
+    public static final int MAX_USER_LENGTH = 30;
+    public static final int MAX_SOURCE_IP_LENGTH = 45;
     private static final String LINE_BREAKS = "[\\r\\n]";
     private static final String LINE_BREAK_REPLACEMENT = " ";
 
@@ -22,11 +24,11 @@ public final class AuditLogEntry {
     public AuditLogEntry(Instant timestamp, Optional<String> user, String sourceIp, AuditAction action,
                          AuditResult result, String detail) {
         this.timestamp = timestamp.truncatedTo(ChronoUnit.MILLIS);
-        this.user = user;
-        this.sourceIp = sourceIp;
+        this.user = user.map(name -> sanitize(name, MAX_USER_LENGTH));
+        this.sourceIp = sanitize(sourceIp, MAX_SOURCE_IP_LENGTH);
         this.action = action.getDatabaseValue();
         this.result = result.getDatabaseValue();
-        this.detail = sanitize(detail);
+        this.detail = sanitize(detail, MAX_DETAIL_LENGTH);
     }
 
     AuditLogEntry(Instant timestamp, Optional<String> user, String sourceIp, String action, String result,
@@ -63,9 +65,11 @@ public final class AuditLogEntry {
         return detail;
     }
 
-    private static String sanitize(String text) {
+    private static String sanitize(String text, int maxLength) {
         String singleLine = text.replaceAll(LINE_BREAKS, LINE_BREAK_REPLACEMENT);
 
-        return singleLine.substring(0, Math.min(singleLine.length(), MAX_DETAIL_LENGTH));
+        int keptCodePoints = Math.min(singleLine.codePointCount(0, singleLine.length()), maxLength);
+
+        return singleLine.substring(0, singleLine.offsetByCodePoints(0, keptCodePoints));
     }
 }

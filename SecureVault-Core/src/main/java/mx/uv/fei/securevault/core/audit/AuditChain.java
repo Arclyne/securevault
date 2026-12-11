@@ -4,10 +4,13 @@ package mx.uv.fei.securevault.core.audit;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.sql.SQLException;
-import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.Optional;
 
 
 public final class AuditChain {
+
+    private static final String ANCHOR_MISMATCH_MESSAGE =
+            "Audit anchor does not match the latest entry; refusing to extend a tampered chain";
 
     private final AuditLogRepository repository;
     private final AuditEntryHasher hasher;
@@ -20,22 +23,26 @@ public final class AuditChain {
     }
 
     public synchronized String append(AuditLogEntry entry) throws SQLException, IOException, GeneralSecurityException {
-        String currentHash;
-        try {
-            currentHash = linkToLatest(entry);
-        } catch (SQLIntegrityConstraintViolationException e) {
-            currentHash = linkToLatest(entry);
-        }
+        Optional<AuditLogRecord> latestRecord = repository.findLatestRecord();
+        requireAnchorMatches(latestRecord, anchor.readLatestHash());
+        String previousHash = latestRecord.map(AuditLogRecord::getCurrentHash).orElse(AuditEntryHasher.GENESIS_HASH);
+        String currentHash = hasher.hash(entry, previousHash);
+        repository.insert(entry, previousHash, currentHash);
         anchor.saveLatestHash(currentHash);
 
         return currentHash;
     }
 
-    private String linkToLatest(AuditLogEntry entry) throws SQLException, GeneralSecurityException {
-        String previousHash = repository.findLatestHash().orElse(AuditEntryHasher.GENESIS_HASH);
-        String currentHash = hasher.hash(entry, previousHash);
-        repository.insert(entry, previousHash, currentHash);
+    private void requireAnchorMatches(Optional<AuditLogRecord> latestRecord, Optional<String> anchorHash) {
+        boolean freshChain = !latestRecord.isPresent() && !anchorHash.isPresent();
+        boolean anchorCurrent = latestRecord.isPresent() && anchorHash.isPresent()
+                && isCurrentOrOneBehind(latestRecord.get(), anchorHash.get());
+        if (!freshChain && !anchorCurrent) {
+            throw new IllegalStateException(ANCHOR_MISMATCH_MESSAGE);
+        }
+    }
 
-        return currentHash;
+    private boolean isCurrentOrOneBehind(AuditLogRecord latestRecord, String anchorHash) {
+        return anchorHash.equals(latestRecord.getCurrentHash()) || anchorHash.equals(latestRecord.getPreviousHash());
     }
 }

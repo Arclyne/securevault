@@ -85,6 +85,27 @@ public class AuditChainVerifierTest {
     }
 
     @Test
+    public void verify_AnchorOneEntryBehind_ReportsAnchorBehind() throws Exception {
+        List<AuditLogRecord> records = TestAuditEntries.chainOf(CHAIN_SIZE);
+        Optional<String> anchor = Optional.of(records.get(records.size() - 1).getPreviousHash());
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(AuditChainStatus.ANCHOR_BEHIND, verification.getStatus());
+    }
+
+    @Test
+    public void verifyFrom_SuffixOfChain_ReturnsIntact() throws Exception {
+        List<AuditLogRecord> records = TestAuditEntries.chainOf(CHAIN_SIZE);
+        List<AuditLogRecord> suffix = records.subList(THIRD_INDEX, records.size());
+
+        AuditVerification verification = verifier.verifyFrom(suffix.get(FIRST_INDEX).getPreviousHash(), suffix,
+                anchorOf(records));
+
+        assertEquals(AuditChainStatus.INTACT, verification.getStatus());
+    }
+
+    @Test
     public void verify_RecordsWithoutAnchor_ReportsAnchorMissing() throws Exception {
         List<AuditLogRecord> records = TestAuditEntries.chainOf(CHAIN_SIZE);
 

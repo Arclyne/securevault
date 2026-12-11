@@ -18,8 +18,9 @@ import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 
 public final class AuditLogRepository {
 
-    private static final String SQL_FIND_LATEST_HASH =
-            "SELECT hash_actual FROM bitacora_seguridad ORDER BY id DESC LIMIT 1";
+    private static final String SQL_FIND_LATEST_ENTRY =
+            "SELECT id, fecha, usuario, ip_origen, accion, resultado, detalle, hash_anterior, hash_actual "
+                    + "FROM bitacora_seguridad ORDER BY id DESC LIMIT 1";
     private static final String SQL_INSERT_ENTRY =
             "INSERT INTO bitacora_seguridad (fecha, usuario, ip_origen, accion, resultado, detalle, hash_anterior, "
                     + "hash_actual) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
@@ -51,17 +52,17 @@ public final class AuditLogRepository {
         this.connectionFactory = connectionFactory;
     }
 
-    public Optional<String> findLatestHash() throws SQLException {
-        Optional<String> latestHash = Optional.empty();
+    public Optional<AuditLogRecord> findLatestRecord() throws SQLException {
+        Optional<AuditLogRecord> latestRecord = Optional.empty();
         try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_FIND_LATEST_HASH);
+             PreparedStatement statement = connection.prepareStatement(SQL_FIND_LATEST_ENTRY);
              ResultSet rows = statement.executeQuery()) {
             if (rows.next()) {
-                latestHash = Optional.of(rows.getString(CURRENT_HASH_COLUMN));
+                latestRecord = Optional.of(readRecord(rows));
             }
         }
 
-        return latestHash;
+        return latestRecord;
     }
 
     public void insert(AuditLogEntry entry, String previousHash, String currentHash) throws SQLException {

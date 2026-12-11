@@ -6,5 +6,6 @@ public enum AuditChainStatus {
     INTACT,
     ENTRY_ALTERED,
     ENTRIES_MISSING_AT_END,
+    ANCHOR_BEHIND,
     ANCHOR_MISSING
 }

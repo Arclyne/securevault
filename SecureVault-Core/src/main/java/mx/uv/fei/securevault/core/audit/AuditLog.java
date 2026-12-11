@@ -33,6 +33,15 @@ public final class AuditLog {
     public void auditChainVerified(String auditor, String sourceIp, AuditVerification verification)
             throws SQLException, IOException, GeneralSecurityException {
         chain.append(new AuditLogEntry(clock.instant(), Optional.of(auditor), sourceIp,
-                AuditAction.AUDIT_CHAIN_VERIFIED, AuditResult.SUCCESS, STATUS_LABEL + verification.getStatus()));
+                AuditAction.AUDIT_CHAIN_VERIFIED, resultOf(verification), STATUS_LABEL + verification.getStatus()));
+    }
+
+    private AuditResult resultOf(AuditVerification verification) {
+        AuditResult result = AuditResult.FAILURE;
+        if (verification.getStatus() == AuditChainStatus.INTACT) {
+            result = AuditResult.SUCCESS;
+        }
+
+        return result;
     }
 }

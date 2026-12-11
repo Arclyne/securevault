@@ -14,6 +14,7 @@ public class AuditLogEntryTest {
     private static final String MULTILINE_DETAIL = "first\r\nsecond";
     private static final String SINGLE_LINE_DETAIL = "first  second";
     private static final char FILL_CHARACTER = 'x';
+    private static final String EMOJI = "\uD83D\uDD12";
     private static final Instant NANOSECOND_TIMESTAMP = Instant.parse("2026-12-11T17:00:00.123456789Z");
     private static final Instant MILLISECOND_TIMESTAMP = Instant.parse("2026-12-11T17:00:00.123Z");
 
@@ -32,6 +33,31 @@ public class AuditLogEntryTest {
     }
 
     @Test
+    public void constructor_LongUser_TruncatesToMaximum() {
+        AuditLogEntry entry = new AuditLogEntry(MILLISECOND_TIMESTAMP,
+                Optional.of(textOfLength(AuditLogEntry.MAX_USER_LENGTH + 1)), TestAuditEntries.SOURCE_IP,
+                AuditAction.REQUEST_REJECTED, AuditResult.DENIED, TestAuditEntries.DETAIL);
+
+        assertEquals(Optional.of(textOfLength(AuditLogEntry.MAX_USER_LENGTH)), entry.getUser());
+    }
+
+    @Test
+    public void constructor_LongSourceIp_TruncatesToMaximum() {
+        AuditLogEntry entry = new AuditLogEntry(MILLISECOND_TIMESTAMP, Optional.empty(),
+                textOfLength(AuditLogEntry.MAX_SOURCE_IP_LENGTH + 1), AuditAction.REQUEST_REJECTED,
+                AuditResult.DENIED, TestAuditEntries.DETAIL);
+
+        assertEquals(AuditLogEntry.MAX_SOURCE_IP_LENGTH, entry.getSourceIp().length());
+    }
+
+    @Test
+    public void constructor_LongEmojiDetail_KeepsWholeCodePoints() {
+        AuditLogEntry entry = TestAuditEntries.entryWithDetail(repeat(EMOJI, AuditLogEntry.MAX_DETAIL_LENGTH + 1));
+
+        assertEquals(AuditLogEntry.MAX_DETAIL_LENGTH, entry.getDetail().codePointCount(0, entry.getDetail().length()));
+    }
+
+    @Test
     public void constructor_NanosecondTimestamp_TruncatesToMilliseconds() {
         AuditLogEntry entry = new AuditLogEntry(NANOSECOND_TIMESTAMP, Optional.empty(), TestAuditEntries.SOURCE_IP,
                 AuditAction.REQUEST_REJECTED, AuditResult.DENIED, TestAuditEntries.DETAIL);
@@ -47,9 +73,13 @@ public class AuditLogEntryTest {
     }
 
     private String textOfLength(int length) {
+        return repeat(String.valueOf(FILL_CHARACTER), length);
+    }
+
+    private String repeat(String unit, int times) {
         StringBuilder text = new StringBuilder();
-        for (int index = 0; index < length; index++) {
-            text.append(FILL_CHARACTER);
+        for (int index = 0; index < times; index++) {
+            text.append(unit);
         }
 
         return text.toString();
