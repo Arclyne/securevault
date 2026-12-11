@@ -8,9 +8,11 @@ import java.net.Socket;
 import java.time.Clock;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import mx.uv.fei.securevault.proxy.forwarding.RequestDeadline;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,23 +29,29 @@ public final class ClientListener {
     private static final String CLOSE_ERROR_LOG = "Error while closing the client port: {}";
     private static final String ACCEPT_ERROR_LOG = "Could not accept a client connection: {}";
     private static final String TOO_MANY_CONNECTIONS_LOG = "Too many connections from {}, closing the new one";
+    private static final String WORKER_THREAD_NAME = "client-worker";
+    private static final String DEADLINE_THREAD_NAME = "client-write-deadline";
     private static final String SATURATED_LOG = "Proxy saturated, closing connection from {}";
 
     private final ServerSocket serverSocket;
     private final ThreadPoolExecutor workers;
     private final ClientRequestHandler requestHandler;
     private final ConnectionLimits limits;
+    private final ScheduledThreadPoolExecutor deadlineScheduler;
 
     private ClientListener(ServerSocket serverSocket, ListenerConfig config, ClientRequestHandler requestHandler,
                            Clock clock) {
         this.serverSocket = serverSocket;
         this.workers = new ThreadPoolExecutor(config.getThreadCount(), config.getThreadCount(), IDLE_THREAD_SECONDS,
-                TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()));
+                TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()), ClientListener::newWorkerThread);
+        this.deadlineScheduler = new ScheduledThreadPoolExecutor(1, ClientListener::newDeadlineThread);
+        this.deadlineScheduler.setRemoveOnCancelPolicy(true);
         this.requestHandler = requestHandler;
         this.limits = new ConnectionLimits(new ConnectionLimiter(config.getMaxConnectionsPerIp()),
                 new RequestRateLimiter(clock, config.getRequestsPerSecond(), config.getRequestBurst()),
                 new LargeLineGate(config.getMaxLargeRequests(), LargeLineGate.DEFAULT_WAIT_MILLIS),
-                config.getMaxLineBytes(), config.getRequestTimeoutMillis());
+                config.getMaxLineBytes(), config.getRequestTimeoutMillis(),
+                new RequestDeadline(deadlineScheduler, config.getRequestTimeoutMillis()));
     }
 
     public static ClientListener open(ListenerConfig config, ClientRequestHandler requestHandler, Clock clock)
@@ -73,7 +81,23 @@ public final class ClientListener {
         }
         workers.shutdown();
         awaitWorkers();
+        deadlineScheduler.shutdownNow();
         log.info(STOPPED_LOG);
+    }
+
+    private static Thread newWorkerThread(Runnable task) {
+        return newDaemonThread(task, WORKER_THREAD_NAME);
+    }
+
+    private static Thread newDeadlineThread(Runnable task) {
+        return newDaemonThread(task, DEADLINE_THREAD_NAME);
+    }
+
+    private static Thread newDaemonThread(Runnable task, String name) {
+        Thread thread = new Thread(task, name);
+        thread.setDaemon(true);
+
+        return thread;
     }
 
     private void acceptNextClient() {

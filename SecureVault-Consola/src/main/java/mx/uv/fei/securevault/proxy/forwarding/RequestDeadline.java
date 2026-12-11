@@ -14,7 +14,7 @@ import org.slf4j.LoggerFactory;
 public final class RequestDeadline {
 
     private static final Logger log = LoggerFactory.getLogger(RequestDeadline.class);
-    private static final String CLOSE_FAILED_LOG = "Could not close a Core connection past its deadline: {}";
+    private static final String CLOSE_FAILED_LOG = "Could not close a connection past its deadline: {}";
 
     private final ScheduledExecutorService scheduler;
     private final int deadlineMillis;

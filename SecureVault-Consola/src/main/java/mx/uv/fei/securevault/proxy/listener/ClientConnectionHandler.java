@@ -8,6 +8,7 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.ScheduledFuture;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -110,7 +111,12 @@ final class ClientConnectionHandler implements Runnable {
     }
 
     private void writeLine(OutputStream output, String line) throws IOException {
-        output.write((line + LINE_END).getBytes(StandardCharsets.UTF_8));
-        output.flush();
+        ScheduledFuture<?> deadline = limits.getWriteDeadline().guard(socket);
+        try {
+            output.write((line + LINE_END).getBytes(StandardCharsets.UTF_8));
+            output.flush();
+        } finally {
+            deadline.cancel(false);
+        }
     }
 }
