@@ -32,6 +32,12 @@ class ProxyConfigLoaderTest {
     private static final String FILE_NAME = "config.properties";
     private static final int RESPONSE_TIMEOUT_SECONDS = 12;
     private static final String TRUST_STORE_PASSWORD = "trust-password";
+    private static final String KEYSTORE_PASSWORD = "keystore-password";
+    private static final String KEYSTORE_FILE = "proxy.p12";
+    private static final String KEY_ALIAS = "securevault-proxy";
+    private static final int CLOCK_SKEW_SECONDS = 60;
+    private static final int NONCE_CAPACITY = 500;
+    private static final String NOT_A_NUMBER = "many";
 
     @TempDir
     Path folder;
@@ -46,9 +52,12 @@ class ProxyConfigLoaderTest {
         properties.setProperty(ProxyConfigLoader.CORE_PORT_KEY, CORE_PORT);
         properties.setProperty(ProxyConfigLoader.CORE_TRUST_STORE_KEY, "core-trust.p12");
         properties.setProperty(ProxyConfigLoader.ACCESS_KEY_ID_KEY, "proxy-01");
+        properties.setProperty(ProxyConfigLoader.PROXY_KEYSTORE_KEY, KEYSTORE_FILE);
+        properties.setProperty(ProxyConfigLoader.PROXY_KEY_ALIAS_KEY, KEY_ALIAS);
         environment = new HashMap<>();
         environment.put(ProxyConfigLoader.PROXY_KEY_VARIABLE, ENCODED_KEY);
         environment.put(ProxyConfigLoader.TRUST_STORE_PASSWORD_VARIABLE, TRUST_STORE_PASSWORD);
+        environment.put(ProxyConfigLoader.KEYSTORE_PASSWORD_VARIABLE, KEYSTORE_PASSWORD);
     }
 
     @Test
@@ -185,6 +194,118 @@ class ProxyConfigLoaderTest {
     @Test
     void load_MissingTrustStorePassword_ThrowsConfigException() {
         environment.remove(ProxyConfigLoader.TRUST_STORE_PASSWORD_VARIABLE);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_ValidFile_ReadsKeystorePath() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(KEYSTORE_FILE, config.getClientChannel().getKeystorePath());
+    }
+
+    @Test
+    void load_ValidFile_ReadsKeyAlias() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(KEY_ALIAS, config.getClientChannel().getKeyAlias());
+    }
+
+    @Test
+    void load_ValidFile_ReadsKeystorePassword() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertArrayEquals(KEYSTORE_PASSWORD.toCharArray(), config.getClientChannel().getKeystorePassword().copyValue());
+    }
+
+    @Test
+    void load_NoClockSkew_UsesDefault() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(ProxyConfigLoader.DEFAULT_MAX_CLOCK_SKEW_SECONDS,
+                config.getClientChannel().getMaxClockSkewSeconds());
+    }
+
+    @Test
+    void load_ClockSkewSet_ReadsValue() throws IOException, ConfigException {
+        properties.setProperty(ProxyConfigLoader.CLIENT_MAX_CLOCK_SKEW_KEY, String.valueOf(CLOCK_SKEW_SECONDS));
+
+        ProxyConfig config = load();
+
+        assertEquals(CLOCK_SKEW_SECONDS, config.getClientChannel().getMaxClockSkewSeconds());
+    }
+
+    @Test
+    void load_NoNonceCapacity_UsesDefault() throws IOException, ConfigException {
+        ProxyConfig config = load();
+
+        assertEquals(ProxyConfigLoader.DEFAULT_NONCE_CAPACITY, config.getClientChannel().getNonceCapacity());
+    }
+
+    @Test
+    void load_ClockSkewAboveMaximum_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_MAX_CLOCK_SKEW_KEY,
+                String.valueOf(ProxyConfigLoader.MAXIMUM_MAX_CLOCK_SKEW_SECONDS + 1));
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_NonceCapacityZero_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_NONCE_CAPACITY_KEY, "0");
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_NonceCapacitySet_ReadsValue() throws IOException, ConfigException {
+        properties.setProperty(ProxyConfigLoader.CLIENT_NONCE_CAPACITY_KEY, String.valueOf(NONCE_CAPACITY));
+
+        ProxyConfig config = load();
+
+        assertEquals(NONCE_CAPACITY, config.getClientChannel().getNonceCapacity());
+    }
+
+    @Test
+    void load_ClockSkewZero_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_MAX_CLOCK_SKEW_KEY, "0");
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_NonceCapacityAboveMaximum_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_NONCE_CAPACITY_KEY,
+                String.valueOf(ProxyConfigLoader.MAXIMUM_NONCE_CAPACITY + 1));
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_NonceCapacityNotNumber_ThrowsConfigException() {
+        properties.setProperty(ProxyConfigLoader.CLIENT_NONCE_CAPACITY_KEY, NOT_A_NUMBER);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_MissingKeystore_ThrowsConfigException() {
+        properties.remove(ProxyConfigLoader.PROXY_KEYSTORE_KEY);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_MissingKeyAlias_ThrowsConfigException() {
+        properties.remove(ProxyConfigLoader.PROXY_KEY_ALIAS_KEY);
+
+        assertThrows(ConfigException.class, this::load);
+    }
+
+    @Test
+    void load_MissingKeystorePassword_ThrowsConfigException() {
+        environment.remove(ProxyConfigLoader.KEYSTORE_PASSWORD_VARIABLE);
 
         assertThrows(ConfigException.class, this::load);
     }

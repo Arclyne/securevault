@@ -7,8 +7,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 
+import mx.uv.fei.securevault.proxy.config.ClientChannelConfig;
 import mx.uv.fei.securevault.proxy.config.ProxyConfig;
 import mx.uv.fei.securevault.proxy.security.Secret;
+import mx.uv.fei.securevault.proxy.testing.TestKeystore;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,6 +21,7 @@ class CoreForwarderFactoryTest {
     private static final int CORE_PORT = 9443;
     private static final int TIMEOUT_MILLIS = 1000;
     private static final int MAX_BYTES = 1024;
+    private static final ClientChannelConfig NO_CLIENT_CHANNEL = null;
 
     @TempDir
     Path folder;
@@ -55,6 +58,6 @@ class CoreForwarderFactoryTest {
     private ProxyConfig config(Path trustStore) {
         return new ProxyConfig(CORE_HOST, CORE_PORT, trustStore.toString(),
                 new Secret(TestKeystore.PASSWORD.toCharArray()), TIMEOUT_MILLIS, TIMEOUT_MILLIS, MAX_BYTES, MAX_BYTES,
-                TestCoreKeys.KEY_ID, TestCoreKeys.key());
+                TestCoreKeys.KEY_ID, TestCoreKeys.key(), NO_CLIENT_CHANNEL);
     }
 }
