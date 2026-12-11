@@ -3,7 +3,6 @@ package mx.uv.fei.securevault.core.config;
 
 import java.nio.file.Path;
 
-import mx.uv.fei.securevault.core.domain.InvalidDomainValueException;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import mx.uv.fei.securevault.core.security.Secret;
 
@@ -54,7 +53,7 @@ public final class TestAppConfigBuilder {
         return this;
     }
 
-    public AppConfig build() throws InvalidDomainValueException {
+    public AppConfig build() {
         return new AppConfig(HOST, EPHEMERAL_PORT, keystorePath, new Secret(keystorePassword.toCharArray()),
                 threadCount, MAX_LINE_BYTES, requestTimeoutMillis, connectionLifetimeMillis, DATABASE_URL,
                 DATABASE_USER, new Secret(DATABASE_PASSWORD.toCharArray()), TestProxySigner.keyId(),

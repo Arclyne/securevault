@@ -43,17 +43,17 @@ public class LineReaderTest {
     }
 
     @Test
-    public void readLine_LastLineWithoutLineFeed_ThrowsMalformedFrameException() {
+    public void readLine_LastLineWithoutLineFeed_ThrowsInvalidFrameException() {
         LineReader reader = readerFor(FIRST_LINE);
 
-        assertThrows(MalformedFrameException.class, reader::readLine);
+        assertThrows(InvalidFrameException.class, reader::readLine);
     }
 
     @Test
-    public void readLine_InvalidUtf8_ThrowsMalformedFrameException() {
+    public void readLine_InvalidUtf8_ThrowsInvalidFrameException() {
         LineReader reader = new LineReader(new ByteArrayInputStream(INVALID_UTF8_LINE), MAX_LINE_BYTES);
 
-        assertThrows(MalformedFrameException.class, reader::readLine);
+        assertThrows(InvalidFrameException.class, reader::readLine);
     }
 
     @Test
@@ -85,10 +85,10 @@ public class LineReaderTest {
     }
 
     @Test
-    public void readLine_LineOverLimit_ThrowsFrameTooLargeException() {
+    public void readLine_LineOverLimit_ThrowsInvalidFrameException() {
         LineReader reader = readerFor(OVERSIZED_LINE + LINE_FEED);
 
-        assertThrows(FrameTooLargeException.class, reader::readLine);
+        assertThrows(InvalidFrameException.class, reader::readLine);
     }
 
     private LineReader readerFor(String content) {

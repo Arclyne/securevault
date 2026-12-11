@@ -4,6 +4,8 @@ package mx.uv.fei.securevault.core.network;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 
@@ -34,17 +36,17 @@ public class TlsServerSocketFactoryTest {
     }
 
     @Test
-    public void create_WrongKeystorePassword_ThrowsTlsSetupException() throws Exception {
+    public void create_WrongKeystorePassword_ThrowsIOException() throws Exception {
         AppConfig config = configFor(keystorePath, WRONG_PASSWORD);
 
-        assertThrows(TlsSetupException.class, () -> TlsServerSocketFactory.create(config));
+        assertThrows(IOException.class, () -> TlsServerSocketFactory.create(config));
     }
 
     @Test
-    public void create_MissingKeystore_ThrowsTlsSetupException() throws Exception {
+    public void create_MissingKeystore_ThrowsFileNotFoundException() throws Exception {
         AppConfig config = configFor(folder.resolve(MISSING_KEYSTORE), TestKeystore.PASSWORD);
 
-        assertThrows(TlsSetupException.class, () -> TlsServerSocketFactory.create(config));
+        assertThrows(FileNotFoundException.class, () -> TlsServerSocketFactory.create(config));
     }
 
     @Test

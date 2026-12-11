@@ -1,6 +1,8 @@
 package mx.uv.fei.securevault.core;
 
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.sql.Connection;
 import java.sql.SQLException;
 
@@ -9,7 +11,6 @@ import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import mx.uv.fei.securevault.core.config.ConfigException;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.network.CoreServer;
-import mx.uv.fei.securevault.core.network.TlsSetupException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +42,7 @@ public final class Main {
         } catch (SQLException e) {
             log.error(DATABASE_UNAVAILABLE_LOG, e.getSQLState(), e.getMessage());
             System.exit(EXIT_DATABASE_UNAVAILABLE);
-        } catch (TlsSetupException e) {
+        } catch (IOException | GeneralSecurityException e) {
             log.error(TLS_UNAVAILABLE_LOG, e.getMessage());
             System.exit(EXIT_TLS_UNAVAILABLE);
         }
@@ -53,7 +54,7 @@ public final class Main {
         }
     }
 
-    private static void startServer(AppConfig config) throws TlsSetupException {
+    private static void startServer(AppConfig config) throws IOException, GeneralSecurityException {
         CoreServer server;
         try {
             server = CoreServer.open(config);

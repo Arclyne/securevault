@@ -11,7 +11,6 @@ import javax.crypto.spec.SecretKeySpec;
 
 import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.core.domain.AccessKeyId;
-import mx.uv.fei.securevault.core.domain.InvalidDomainValueException;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 
 
@@ -28,7 +27,7 @@ public final class TestProxySigner {
         return new SecretKeySpec(Base64.getDecoder().decode(ENCODED_KEY), MessageAuthenticator.ALGORITHM);
     }
 
-    public static AccessKeyId keyId() throws InvalidDomainValueException {
+    public static AccessKeyId keyId() {
         return AccessKeyId.of(KEY_ID);
     }
 

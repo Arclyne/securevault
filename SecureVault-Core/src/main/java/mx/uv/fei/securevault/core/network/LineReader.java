@@ -48,16 +48,16 @@ public final class LineReader {
         return line;
     }
 
-    private void appendByte(ByteArrayOutputStream buffer, int currentByte) throws FrameTooLargeException {
+    private void appendByte(ByteArrayOutputStream buffer, int currentByte) throws InvalidFrameException {
         if (buffer.size() >= maxLineBytes) {
-            throw new FrameTooLargeException(LINE_TOO_LONG_MESSAGE + maxLineBytes + BYTES_SUFFIX);
+            throw new InvalidFrameException(LINE_TOO_LONG_MESSAGE + maxLineBytes + BYTES_SUFFIX);
         }
         buffer.write(currentByte);
     }
 
-    private void requireLineFeed(int lastByte) throws MalformedFrameException {
+    private void requireLineFeed(int lastByte) throws InvalidFrameException {
         if (lastByte != LINE_FEED) {
-            throw new MalformedFrameException(TRUNCATED_LINE_MESSAGE);
+            throw new InvalidFrameException(TRUNCATED_LINE_MESSAGE);
         }
     }
 
@@ -71,7 +71,7 @@ public final class LineReader {
         return result;
     }
 
-    private String decode(byte[] lineBytes) throws MalformedFrameException {
+    private String decode(byte[] lineBytes) throws InvalidFrameException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
@@ -79,7 +79,7 @@ public final class LineReader {
         try {
             text = decoder.decode(ByteBuffer.wrap(lineBytes)).toString();
         } catch (CharacterCodingException e) {
-            throw new MalformedFrameException(INVALID_UTF8_MESSAGE, e);
+            throw new InvalidFrameException(INVALID_UTF8_MESSAGE, e);
         }
 
         return text;
