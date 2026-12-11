@@ -69,11 +69,16 @@ public class DatabaseConnectionFactoryTest {
         if (value == null && AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
             value = UNUSED_KEYSTORE_PASSWORD;
         }
-        if (value == null && AppConfigLoader.PROXY_KEY_VARIABLE.equals(variable)) {
+        if (value == null && isHmacKeyVariable(variable)) {
             value = TestProxySigner.ENCODED_KEY;
         }
 
         return value;
+    }
+
+    private static boolean isHmacKeyVariable(String variable) {
+        return AppConfigLoader.PROXY_KEY_VARIABLE.equals(variable)
+                || AppConfigLoader.SECURITY_LOG_KEY_VARIABLE.equals(variable);
     }
 
     private String querySingleValue(DatabaseConnectionFactory connectionFactory, String sql, int column) throws SQLException {

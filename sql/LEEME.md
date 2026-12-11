@@ -23,6 +23,18 @@ Se corre desde la terminal, en la carpeta del repo. `mysql` sin `-h` entra por e
 
 El script borra y vuelve a crear la base `securevault` y el usuario `securevault_app`. Al terminar imprime una tabla con la contraseña generada para `securevault_app` (columna `generated password`). Solo se muestra una vez: guardarla en la variable de entorno `SV_DB_PASSWORD` de la computadora del servidor. Si se pierde, volver a cargar el script.
 
+## Migraciones
+
+Si la base ya estaba cargada antes de un cambio al script, se aplica la migración en lugar de recargar todo:
+
+```
+mysql -u root -p < sql/migraciones/001-bitacora-hash-anterior-unico.sql
+```
+
+| Migración | Cambio |
+|---|---|
+| `001-bitacora-hash-anterior-unico.sql` | `UNIQUE` en `hash_anterior` de `bitacora_seguridad`, para que la cadena no se bifurque |
+
 ## Tablas
 
 | Tabla | Contenido |

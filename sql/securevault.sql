@@ -80,7 +80,8 @@ CREATE TABLE bitacora_seguridad (
     hash_anterior CHAR(64) NOT NULL,
     hash_actual CHAR(64) NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uq_bitacora_hash_actual (hash_actual)
+    UNIQUE KEY uq_bitacora_hash_actual (hash_actual),
+    UNIQUE KEY uq_bitacora_hash_anterior (hash_anterior)
 ) ENGINE=InnoDB;
 
 INSERT INTO roles (id, nombre) VALUES
