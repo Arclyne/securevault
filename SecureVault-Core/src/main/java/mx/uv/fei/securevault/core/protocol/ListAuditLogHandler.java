@@ -24,6 +24,7 @@ public final class ListAuditLogHandler implements ActionHandler {
     public static final String CURRENT_HASH_FIELD = "currentHash";
     private static final String MISSING_SESSION_MESSAGE = "Audit log listing reached the handler without a session";
     private static final String READ_FAILED_MESSAGE = "Audit log could not be read";
+    private static final String VIEW_NOT_RECORDED_MESSAGE = "Audit log view could not be recorded";
 
     private final AuditViewer viewer;
     private final AuditTrail auditTrail;
@@ -38,7 +39,8 @@ public final class ListAuditLogHandler implements ActionHandler {
         SessionClaims session = context.getSession().orElseThrow(
                 () -> new RequestRejectedException(ErrorCategory.INTERNAL, MISSING_SESSION_MESSAGE));
         JsonArray entries = new JsonArray();
-        for (AuditRow row : readRows(context.getSourceIp(), session)) {
+        recordView(context.getSourceIp(), session);
+        for (AuditRow row : readRows()) {
             entries.add(toJson(row));
         }
         JsonObject payload = new JsonObject();
@@ -47,10 +49,17 @@ public final class ListAuditLogHandler implements ActionHandler {
         return payload;
     }
 
-    private List<AuditRow> readRows(String sourceIp, SessionClaims session) throws RequestRejectedException {
-        List<AuditRow> rows;
+    private void recordView(String sourceIp, SessionClaims session) throws RequestRejectedException {
         try {
             auditTrail.auditLogViewed(sourceIp, session, MAX_ROWS);
+        } catch (AuditFailureException e) {
+            throw new RequestRejectedException(ErrorCategory.INTERNAL, VIEW_NOT_RECORDED_MESSAGE, e);
+        }
+    }
+
+    private List<AuditRow> readRows() throws RequestRejectedException {
+        List<AuditRow> rows;
+        try {
             rows = viewer.latestRows(MAX_ROWS);
         } catch (AuditFailureException e) {
             throw new RequestRejectedException(ErrorCategory.INTERNAL, READ_FAILED_MESSAGE, e);

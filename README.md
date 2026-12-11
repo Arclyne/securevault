@@ -258,7 +258,13 @@ Antes de leer, el Core registra `BITACORA_CONSULTADA` con el usuario y `limit=20
 ```
 
 - `user` es `null` cuando la petición no tenía un usuario identificado.
-- Esta acción solo muestra las filas; no revisa la cadena. La verificación de la cadena y de las órdenes es `VERIFY_INTEGRITY` (siguiente subfase).
+- Esta acción solo muestra las filas; no revisa la cadena. La verificación de la cadena y de las órdenes es `VERIFY_INTEGRITY` (siguiente subfase). El cliente debe mostrar `detail`, `action` y `user` como texto plano y no presentar los hashes como verificados.
+
+Límites conocidos:
+
+- Solo se ven las 200 filas más nuevas, y la primera siempre es la propia consulta. Todavía no hay paginación.
+- Cada consulta agrega una fila a la bitácora. Se acepta porque el cliente consulta solo cuando el auditor presiona el botón; no hay límite de frecuencia en el Core.
+- Si alguien deja en MySQL una fila que no se puede leer (por ejemplo, una fecha inválida), la consulta completa responde 500. `VERIFY_INTEGRITY` deberá reportar esa fila como rota en lugar de fallar.
 
 | Código | Cuándo |
 |---|---|

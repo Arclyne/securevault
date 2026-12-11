@@ -114,9 +114,54 @@ public class ListAuditLogHandlerTest {
 
     @Test
     public void handle_FailingAuditTrail_ReadsNothing() {
-        categoryOf(new ListAuditLogHandler(viewer, new FailingAuditTrail()));
+        attempt(new ListAuditLogHandler(viewer, new FailingAuditTrail()));
 
         assertEquals(Collections.emptyList(), viewer.getRequestedLimits());
+    }
+
+    @Test
+    public void handle_UnavailableViewer_KeepsRecordedView() {
+        viewer.breakStorage();
+        attempt(handler());
+
+        assertEquals(Collections.singletonList(auditor), trail.getAuditLogViewers());
+    }
+
+    @Test
+    public void handle_AnyRequest_RecordsMaximumRows() throws Exception {
+        handler().handle(new JsonObject(), context);
+
+        assertEquals(Collections.singletonList(ListAuditLogHandler.MAX_ROWS), trail.getViewLimits());
+    }
+
+    @Test
+    public void handle_AnyRequest_RecordsSourceIp() throws Exception {
+        handler().handle(new JsonObject(), context);
+
+        assertEquals(Collections.singletonList(TestAuditRows.SOURCE_IP), trail.getSourceIps());
+    }
+
+    @Test
+    public void handle_EmptyLog_ReturnsNoEntries() throws Exception {
+        JsonArray empty = new ListAuditLogHandler(new InMemoryAuditViewer(), trail).handle(new JsonObject(), context)
+                .getAsJsonArray(ListAuditLogHandler.ENTRIES_FIELD);
+
+        assertEquals(new JsonArray(), empty);
+    }
+
+    @Test
+    public void handle_AnyRow_ReturnsSourceIp() throws Exception {
+        assertEquals(TestAuditRows.SOURCE_IP, firstEntry().get(ListAuditLogHandler.SOURCE_IP_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_AnyRow_ReturnsResult() throws Exception {
+        assertEquals(TestAuditRows.RESULT, firstEntry().get(ListAuditLogHandler.RESULT_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_AnyRow_ReturnsDetail() throws Exception {
+        assertEquals(TestAuditRows.DETAIL, firstEntry().get(ListAuditLogHandler.DETAIL_FIELD).getAsString());
     }
 
     @Test
@@ -141,5 +186,13 @@ public class ListAuditLogHandlerTest {
     private ErrorCategory categoryOf(ListAuditLogHandler target) {
         return assertThrows(RequestRejectedException.class,
                 () -> target.handle(new JsonObject(), context)).getCategory();
+    }
+
+    private void attempt(ListAuditLogHandler target) {
+        try {
+            target.handle(new JsonObject(), context);
+        } catch (RequestRejectedException e) {
+            trail.requestRejected(TestAuditRows.SOURCE_IP, e.getCategory(), TestAuditRows.DETAIL);
+        }
     }
 }

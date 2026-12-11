@@ -33,6 +33,7 @@ public final class RecordingAuditTrail implements AuditTrail {
     private final List<TamperingReport> tamperings = Collections.synchronizedList(new ArrayList<>());
     private final List<Folio> decidedOrders = Collections.synchronizedList(new ArrayList<>());
     private final List<DecisionRejection> decisionRejections = Collections.synchronizedList(new ArrayList<>());
+    private final List<Integer> viewLimits = Collections.synchronizedList(new ArrayList<>());
     private final List<SessionClaims> auditLogViewers = Collections.synchronizedList(new ArrayList<>());
     private Optional<OrderRefusal> refusal = Optional.empty();
 
@@ -115,7 +116,12 @@ public final class RecordingAuditTrail implements AuditTrail {
     @Override
     public void auditLogViewed(String sourceIp, SessionClaims session, int limit) {
         auditLogViewers.add(session);
+        viewLimits.add(limit);
         sourceIps.add(sourceIp);
+    }
+
+    public List<Integer> getViewLimits() {
+        return new ArrayList<>(viewLimits);
     }
 
     public List<SessionClaims> getAuditLogViewers() {

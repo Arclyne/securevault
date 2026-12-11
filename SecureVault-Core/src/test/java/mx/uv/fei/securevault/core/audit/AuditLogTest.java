@@ -176,6 +176,20 @@ public class AuditLogTest {
     }
 
     @Test
+    public void auditLogViewed_AnySession_RecordsSourceIp() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(TestAuditEntries.SOURCE_IP, appender.onlyEntry().getSourceIp());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsSuccess() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(AuditResult.SUCCESS.getDatabaseValue(), appender.onlyEntry().getResult());
+    }
+
+    @Test
     public void auditLogViewed_AnySession_RecordsLimit() throws Exception {
         auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
 

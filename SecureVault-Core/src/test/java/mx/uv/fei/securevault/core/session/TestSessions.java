@@ -20,7 +20,8 @@ public final class TestSessions {
     public static final AccountSummary AUTHORIZER = new AccountSummary(InMemoryCredentialStore.AUTHORIZER_ID,
             Username.of(InMemoryCredentialStore.AUTHORIZER), Role.AUTHORIZER);
     public static final long AUDITOR_ID = 7L;
-    public static final AccountSummary AUDITOR = new AccountSummary(AUDITOR_ID, Username.of("auditor1"),
+    public static final String AUDITOR_NAME = "auditor1";
+    public static final AccountSummary AUDITOR = new AccountSummary(AUDITOR_ID, Username.of(AUDITOR_NAME),
             Role.AUDITOR);
 
     private TestSessions() {
