@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.net.Socket;
 import java.nio.file.Path;
+import java.security.GeneralSecurityException;
 
 import javax.net.ssl.SSLSocket;
 
@@ -110,7 +111,7 @@ public class CoreServerLimitsTest {
         assertThrows(IOException.class, () -> new Socket(TestTlsClient.HOST, port).close());
     }
 
-    private void startServer(AppConfig config) throws TlsSetupException {
+    private void startServer(AppConfig config) throws IOException, GeneralSecurityException {
         server = CoreServer.open(config);
         Thread serverThread = new Thread(server::serve);
         serverThread.setDaemon(true);

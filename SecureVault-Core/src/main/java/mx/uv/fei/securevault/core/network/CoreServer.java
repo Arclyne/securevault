@@ -3,6 +3,7 @@ package mx.uv.fei.securevault.core.network;
 
 import java.io.IOException;
 import java.net.Socket;
+import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -47,7 +48,7 @@ public final class CoreServer {
         this.connectionLifetimeMillis = config.getConnectionLifetimeMillis();
     }
 
-    public static CoreServer open(AppConfig config) throws TlsSetupException {
+    public static CoreServer open(AppConfig config) throws IOException, GeneralSecurityException {
         SSLServerSocket serverSocket = TlsServerSocketFactory.create(config);
 
         return new CoreServer(serverSocket, config);

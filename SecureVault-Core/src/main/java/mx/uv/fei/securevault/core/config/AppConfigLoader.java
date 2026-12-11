@@ -15,7 +15,6 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
 import mx.uv.fei.securevault.core.domain.AccessKeyId;
-import mx.uv.fei.securevault.core.domain.InvalidDomainValueException;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.Secret;
 
@@ -181,7 +180,7 @@ public final class AppConfigLoader {
         AccessKeyId accessKeyId;
         try {
             accessKeyId = AccessKeyId.of(readRequired(properties, PROXY_ACCESS_KEY_ID_KEY));
-        } catch (InvalidDomainValueException e) {
+        } catch (IllegalArgumentException e) {
             throw new ConfigException(PROXY_ACCESS_KEY_ID_KEY + INVALID_VALUE_MESSAGE, e);
         }
 

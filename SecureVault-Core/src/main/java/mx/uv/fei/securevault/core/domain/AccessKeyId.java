@@ -15,9 +15,9 @@ public final class AccessKeyId {
         this.value = value;
     }
 
-    public static AccessKeyId of(String value) throws InvalidDomainValueException {
+    public static AccessKeyId of(String value) {
         if (value == null || !VALID_FORMAT.matcher(value).matches()) {
-            throw new InvalidDomainValueException(INVALID_KEY_ID_MESSAGE);
+            throw new IllegalArgumentException(INVALID_KEY_ID_MESSAGE);
         }
 
         return new AccessKeyId(value);

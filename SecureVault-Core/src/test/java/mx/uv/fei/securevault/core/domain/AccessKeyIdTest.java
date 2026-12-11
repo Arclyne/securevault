@@ -22,23 +22,23 @@ public class AccessKeyIdTest {
     }
 
     @Test
-    public void of_ShortValue_ThrowsInvalidDomainValueException() {
-        assertThrows(InvalidDomainValueException.class, () -> AccessKeyId.of(SHORT_VALUE));
+    public void of_ShortValue_ThrowsIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class, () -> AccessKeyId.of(SHORT_VALUE));
     }
 
     @Test
-    public void of_ValueWithSpace_ThrowsInvalidDomainValueException() {
-        assertThrows(InvalidDomainValueException.class, () -> AccessKeyId.of(VALUE_WITH_SPACE));
+    public void of_ValueWithSpace_ThrowsIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class, () -> AccessKeyId.of(VALUE_WITH_SPACE));
     }
 
     @Test
-    public void of_ValueWithNewline_ThrowsInvalidDomainValueException() {
-        assertThrows(InvalidDomainValueException.class, () -> AccessKeyId.of(VALUE_WITH_NEWLINE));
+    public void of_ValueWithNewline_ThrowsIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class, () -> AccessKeyId.of(VALUE_WITH_NEWLINE));
     }
 
     @Test
-    public void of_NullValue_ThrowsInvalidDomainValueException() {
-        assertThrows(InvalidDomainValueException.class, () -> AccessKeyId.of(null));
+    public void of_NullValue_ThrowsIllegalArgumentException() {
+        assertThrows(IllegalArgumentException.class, () -> AccessKeyId.of(null));
     }
 
     @Test
