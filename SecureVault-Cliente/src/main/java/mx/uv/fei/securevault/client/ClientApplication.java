@@ -14,6 +14,7 @@ import mx.uv.fei.securevault.client.network.CoreConnection;
 import mx.uv.fei.securevault.client.network.ProxyClientFactory;
 import mx.uv.fei.securevault.client.network.ProxySettingsLoader;
 import mx.uv.fei.securevault.client.service.AuditService;
+import mx.uv.fei.securevault.client.service.AuthorizerService;
 import mx.uv.fei.securevault.client.service.OrderService;
 import mx.uv.fei.securevault.client.service.SessionService;
 import org.slf4j.Logger;
@@ -37,7 +38,7 @@ public class ClientApplication extends Application {
             CoreConnection connection = new CoreConnection(
                     ProxyClientFactory.create(ProxySettingsLoader.load(Paths.get(configFile))));
             navigator = new ViewNavigator(primaryStage, new SessionService(connection),
-                    new OrderService(connection), new AuditService(connection));
+                    new OrderService(connection), new AuthorizerService(connection), new AuditService(connection));
             navigator.showLogin();
             primaryStage.show();
         } catch (IOException | GeneralSecurityException | InvalidPathException e) {

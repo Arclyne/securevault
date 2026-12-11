@@ -71,10 +71,10 @@
                 <Label text="Beneficiario" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
                 <Label fx:id="beneficiaryLabel" text="—" wrapText="true"
                        GridPane.rowIndex="3" GridPane.columnIndex="1"/>
-                <Label text="Documento" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
+                <Label text="Documentos" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
                 <HBox spacing="8" alignment="CENTER_LEFT" GridPane.rowIndex="4" GridPane.columnIndex="1">
-                    <Label fx:id="documentNameLabel" text="—"/>
-                    <Button fx:id="openDocumentButton" text="Ver documento"
+                    <Label fx:id="documentNameLabel" text="—" wrapText="true"/>
+                    <Button fx:id="openDocumentButton" text="Guardar documentos"
                             onAction="#openSupportingDocument"/>
                 </HBox>
                 <Label text="Huella SHA-256" GridPane.rowIndex="5" GridPane.columnIndex="0"/>

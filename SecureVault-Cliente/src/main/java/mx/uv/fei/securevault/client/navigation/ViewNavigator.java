@@ -18,6 +18,7 @@ import mx.uv.fei.securevault.client.controller.OperatorController;
 import mx.uv.fei.securevault.client.domain.Role;
 import mx.uv.fei.securevault.client.network.ServerCallException;
 import mx.uv.fei.securevault.client.service.AuditService;
+import mx.uv.fei.securevault.client.service.AuthorizerService;
 import mx.uv.fei.securevault.client.service.OrderService;
 import mx.uv.fei.securevault.client.service.SessionService;
 import mx.uv.fei.securevault.client.session.PendingLogin;
@@ -37,6 +38,7 @@ public class ViewNavigator {
     private final Stage stage;
     private final SessionService sessionService;
     private final OrderService orderService;
+    private final AuthorizerService authorizerService;
     private final AuditService auditService;
     private final Map<Role, View> homeViews = new HashMap<>();
     private UserSession currentSession;
@@ -44,10 +46,11 @@ public class ViewNavigator {
     private String loginNotice = "";
 
     public ViewNavigator(Stage stage, SessionService sessionService, OrderService orderService,
-                         AuditService auditService) {
+            AuthorizerService authorizerService, AuditService auditService) {
         this.stage = stage;
         this.sessionService = sessionService;
         this.orderService = orderService;
+        this.authorizerService = authorizerService;
         this.auditService = auditService;
         homeViews.put(Role.OPERATOR, View.OPERATOR);
         homeViews.put(Role.AUTHORIZER, View.AUTHORIZER);
@@ -133,7 +136,7 @@ public class ViewNavigator {
         } else if (controllerClass == OperatorController.class) {
             controller = new OperatorController(this, currentSession, orderService);
         } else if (controllerClass == AuthorizerController.class) {
-            controller = new AuthorizerController(this, currentSession);
+            controller = new AuthorizerController(this, currentSession, authorizerService);
         } else if (controllerClass == AuditorController.class) {
             controller = new AuditorController(this, currentSession, auditService);
         } else {
