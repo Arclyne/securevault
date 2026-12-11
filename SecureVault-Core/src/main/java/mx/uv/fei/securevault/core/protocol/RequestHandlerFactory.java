@@ -13,14 +13,14 @@ public final class RequestHandlerFactory {
     private RequestHandlerFactory() {
     }
 
-    public static RequestHandler create(AppConfig config, Clock clock) {
+    public static RequestHandler create(AppConfig config, Clock clock, AuditTrail auditTrail) {
         ProxyAuthenticator proxyAuthenticator = new ProxyAuthenticator(config.getProxyAccessKeyId(),
                 new MessageAuthenticator(config.getProxyKey()));
         ReplayGuard replayGuard = new ReplayGuard(clock, config.getProxyMaxClockSkewSeconds(),
                 ReplayGuard.DEFAULT_MAX_REMEMBERED_NONCES);
 
         return new RequestHandler(proxyAuthenticator, replayGuard, new RequestDispatcher(registerHandlers()),
-                new TraceIdGenerator());
+                new TraceIdGenerator(), auditTrail);
     }
 
     private static EnumMap<Action, ActionHandler> registerHandlers() {

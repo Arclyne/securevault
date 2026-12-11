@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +40,7 @@ public class AuditChainDatabaseTest {
     private static final String AUDITOR = "auditor01";
     private static final String FOREIGN_HASH = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
     private static final String EMPTY_ANCHOR = "";
+    private static final String TAMPERED_TABLE_MESSAGE = "La tabla bitacora ya trae filas alteradas: se omite";
     private static final String ACCENTED_CHARACTER = "á";
     private static final long NO_PREVIOUS_ID = 0L;
     private static final int APPENDED_ENTRIES = 3;
@@ -182,6 +184,47 @@ public class AuditChainDatabaseTest {
         Optional<String> result = repository.findLatestRecord().map(record -> record.getEntry().getResult());
 
         assertEquals(Optional.of(AuditResult.FAILURE.getDatabaseValue()), result);
+    }
+
+    @Test
+    public void requestRejected_AnchorNotInChain_ThrowsAuditFailureException() throws Exception {
+        anchor.saveLatestHash(FOREIGN_HASH);
+        AuditLog auditLog = auditLog();
+
+        assertThrows(AuditFailureException.class,
+                () -> auditLog.requestRejected(TestAuditEntries.SOURCE_IP, ErrorCategory.INTEGRITY, TRACE_ID));
+    }
+
+    @Test
+    public void inspect_AnchorAtLatestEntry_ReturnsIntact() throws Exception {
+        assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
+        chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
+
+        AuditVerification verification = inspector().inspect();
+
+        assertEquals(AuditChainStatus.INTACT, verification.getStatus());
+    }
+
+    @Test
+    public void inspect_AnchorNotInChain_ReturnsEntriesMissingAtEnd() throws Exception {
+        assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
+        chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
+        anchor.saveLatestHash(FOREIGN_HASH);
+
+        AuditVerification verification = inspector().inspect();
+
+        assertEquals(AuditChainStatus.ENTRIES_MISSING_AT_END, verification.getStatus());
+    }
+
+    private AuditChainInspector inspector() {
+        return new AuditChainInspector(repository, verifier, anchor);
+    }
+
+    private boolean existingChainIsIntact() throws Exception {
+        List<AuditLogRecord> existing = repository.findAll().stream().filter(record -> record.getId() <= startId)
+                .collect(Collectors.toList());
+
+        return !verifier.verify(existing, Optional.of(startHash)).getBrokenEntryId().isPresent();
     }
 
     private AuditLog auditLog() {

@@ -41,7 +41,7 @@ public final class ClientConnectionHandler implements Runnable {
     public void run() {
         String remoteAddress = String.valueOf(socket.getRemoteSocketAddress());
         try (Socket clientSocket = socket) {
-            serveRequests(clientSocket);
+            serveRequests(clientSocket, clientSocket.getInetAddress().getHostAddress());
         } catch (SocketTimeoutException e) {
             log.info(TIMEOUT_LOG, remoteAddress);
         } catch (IOException e) {
@@ -51,7 +51,7 @@ public final class ClientConnectionHandler implements Runnable {
         }
     }
 
-    private void serveRequests(Socket clientSocket) throws IOException {
+    private void serveRequests(Socket clientSocket, String sourceIp) throws IOException {
         DeadlineInputStream input = new DeadlineInputStream(clientSocket, requestTimeoutMillis,
                 connectionLifetimeMillis);
         LineReader reader = new LineReader(input, maxLineBytes);
@@ -60,18 +60,19 @@ public final class ClientConnectionHandler implements Runnable {
             boolean connectionKept = true;
             while (connectionKept) {
                 input.startRequest();
-                connectionKept = answerNextRequest(reader, output);
+                connectionKept = answerNextRequest(reader, output, sourceIp);
             }
         } catch (InvalidFrameException e) {
-            writeLine(output, requestHandler.rejectInvalidFrame(e.getMessage()).getResponseLine());
+            writeLine(output, requestHandler.rejectInvalidFrame(e.getMessage(), sourceIp).getResponseLine());
         }
     }
 
-    private boolean answerNextRequest(LineReader reader, OutputStream output) throws IOException {
+    private boolean answerNextRequest(LineReader reader, OutputStream output, String sourceIp)
+            throws IOException {
         Optional<String> requestLine = reader.readLine();
         boolean connectionKept = false;
         if (requestLine.isPresent()) {
-            RequestOutcome outcome = requestHandler.handle(requestLine.get());
+            RequestOutcome outcome = requestHandler.handle(requestLine.get(), sourceIp);
             writeLine(output, outcome.getResponseLine());
             connectionKept = outcome.isConnectionKept();
         }

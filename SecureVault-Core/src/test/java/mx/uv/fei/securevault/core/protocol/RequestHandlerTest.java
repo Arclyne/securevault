@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.EnumMap;
 
 import com.google.gson.JsonObject;
@@ -29,25 +30,29 @@ public class RequestHandlerTest {
     private static final String FRAME_DETAIL = "Line exceeds the maximum";
     private static final String EIGHT_HEX_DIGITS = "^[0-9A-F]{8}$";
     private static final byte[] FORGED_SIGNATURE = new byte[32];
+    private static final String SOURCE_IP = "192.168.10.20";
 
     private RequestHandler requestHandler;
+    private RecordingAuditTrail auditTrail;
 
     @BeforeEach
     public void createHandler() throws Exception {
-        MutableClock clock = new MutableClock(Instant.ofEpochSecond(NOW));
-        requestHandler = RequestHandlerFactory.create(new TestAppConfigBuilder().build(), clock);
+        auditTrail = new RecordingAuditTrail();
+        requestHandler = handlerWith(auditTrail);
     }
 
     @Test
     public void handle_SignedPing_ReturnsOkStatus() throws Exception {
-        JsonObject response = responseOf(requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE)));
+        JsonObject response = responseOf(requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE),
+                SOURCE_IP));
 
         assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(ResponseFactory.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_SignedPing_ReturnsPongMessage() throws Exception {
-        JsonObject response = responseOf(requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE)));
+        JsonObject response = responseOf(requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE),
+                SOURCE_IP));
 
         assertEquals(PingHandler.PONG_MESSAGE,
                 response.getAsJsonObject(ResponseFactory.DATA_FIELD).get(ResponseFactory.MESSAGE_FIELD).getAsString());
@@ -55,49 +60,52 @@ public class RequestHandlerTest {
 
     @Test
     public void handle_SignedPing_KeepsConnection() throws Exception {
-        RequestOutcome outcome = requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE));
+        RequestOutcome outcome = requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE),
+                SOURCE_IP);
 
         assertTrue(outcome.isConnectionKept());
     }
 
     @Test
     public void handle_UnsignedPing_ReturnsIntegrityCode() {
-        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING));
+        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING, SOURCE_IP));
 
         assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
     @Test
     public void handle_UnsignedPing_ClosesConnection() {
-        RequestOutcome outcome = requestHandler.handle(UNSIGNED_PING);
+        RequestOutcome outcome = requestHandler.handle(UNSIGNED_PING, SOURCE_IP);
 
         assertFalse(outcome.isConnectionKept());
     }
 
     @Test
     public void handle_UnsignedPing_ReturnsTraceId() {
-        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING));
+        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING, SOURCE_IP));
 
         assertTrue(response.get(ResponseFactory.TRACE_ID_FIELD).getAsString().matches(EIGHT_HEX_DIGITS));
     }
 
     @Test
     public void handle_UnsignedPing_HidesCause() {
-        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING));
+        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING, SOURCE_IP));
 
         assertFalse(response.has(ResponseFactory.MESSAGE_FIELD));
     }
 
     @Test
     public void handle_SignedUnknownAction_ReturnsInvalidInputCode() throws Exception {
-        JsonObject response = responseOf(requestHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE)));
+        JsonObject response = responseOf(requestHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE),
+                SOURCE_IP));
 
         assertEquals(ErrorCategory.INVALID_INPUT.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
     @Test
     public void handle_SignedUnknownAction_KeepsConnection() throws Exception {
-        RequestOutcome outcome = requestHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE));
+        RequestOutcome outcome = requestHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE),
+                SOURCE_IP);
 
         assertTrue(outcome.isConnectionKept());
     }
@@ -105,9 +113,9 @@ public class RequestHandlerTest {
     @Test
     public void handle_ReplayedLine_ReturnsIntegrityCode() throws Exception {
         String line = signedLine(TestProxySigner.PING_BODY, FIRST_NONCE);
-        requestHandler.handle(line);
+        requestHandler.handle(line, SOURCE_IP);
 
-        JsonObject response = responseOf(requestHandler.handle(line));
+        JsonObject response = responseOf(requestHandler.handle(line, SOURCE_IP));
 
         assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
@@ -115,18 +123,19 @@ public class RequestHandlerTest {
     @Test
     public void handle_ReplayedLine_ClosesConnection() throws Exception {
         String line = signedLine(TestProxySigner.PING_BODY, FIRST_NONCE);
-        requestHandler.handle(line);
+        requestHandler.handle(line, SOURCE_IP);
 
-        RequestOutcome outcome = requestHandler.handle(line);
+        RequestOutcome outcome = requestHandler.handle(line, SOURCE_IP);
 
         assertFalse(outcome.isConnectionKept());
     }
 
     @Test
     public void handle_ForgedSignatureBeforeValidRequest_DoesNotSpendNonce() throws Exception {
-        requestHandler.handle(forgedLine(FIRST_NONCE));
+        requestHandler.handle(forgedLine(FIRST_NONCE), SOURCE_IP);
 
-        RequestOutcome outcome = requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE));
+        RequestOutcome outcome = requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE),
+                SOURCE_IP);
 
         assertTrue(outcome.isConnectionKept());
     }
@@ -134,9 +143,10 @@ public class RequestHandlerTest {
     @Test
     public void handle_NonceCapReached_ReturnsInternalCode() throws Exception {
         RequestHandler cappedHandler = cappedHandler();
-        cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE));
+        cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE), SOURCE_IP);
 
-        JsonObject response = responseOf(cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, SECOND_NONCE)));
+        JsonObject response = responseOf(cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, SECOND_NONCE),
+                SOURCE_IP));
 
         assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
@@ -144,18 +154,101 @@ public class RequestHandlerTest {
     @Test
     public void handle_NonceCapReached_KeepsConnection() throws Exception {
         RequestHandler cappedHandler = cappedHandler();
-        cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE));
+        cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE), SOURCE_IP);
 
-        RequestOutcome outcome = cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, SECOND_NONCE));
+        RequestOutcome outcome = cappedHandler.handle(signedLine(TestProxySigner.PING_BODY, SECOND_NONCE),
+                SOURCE_IP);
 
         assertTrue(outcome.isConnectionKept());
     }
 
     @Test
     public void rejectInvalidFrame_AnyDetail_ClosesConnection() {
-        RequestOutcome outcome = requestHandler.rejectInvalidFrame(FRAME_DETAIL);
+        RequestOutcome outcome = requestHandler.rejectInvalidFrame(FRAME_DETAIL, SOURCE_IP);
 
         assertFalse(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_SignedPing_RecordsNothing() throws Exception {
+        requestHandler.handle(signedLine(TestProxySigner.PING_BODY, FIRST_NONCE), SOURCE_IP);
+
+        assertEquals(Collections.emptyList(), auditTrail.getCategories());
+    }
+
+    @Test
+    public void handle_UnsignedPing_RecordsIntegrityRejection() {
+        requestHandler.handle(UNSIGNED_PING, SOURCE_IP);
+
+        assertEquals(Collections.singletonList(ErrorCategory.INTEGRITY), auditTrail.getCategories());
+    }
+
+    @Test
+    public void handle_UnsignedPing_RecordsSourceIp() {
+        requestHandler.handle(UNSIGNED_PING, SOURCE_IP);
+
+        assertEquals(Collections.singletonList(SOURCE_IP), auditTrail.getSourceIps());
+    }
+
+    @Test
+    public void handle_SignedUnknownAction_RecordsInvalidInputRejection() throws Exception {
+        requestHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE), SOURCE_IP);
+
+        assertEquals(Collections.singletonList(ErrorCategory.INVALID_INPUT), auditTrail.getCategories());
+    }
+
+    @Test
+    public void handle_ReplayedLine_RecordsOnlyTheReplay() throws Exception {
+        String line = signedLine(TestProxySigner.PING_BODY, FIRST_NONCE);
+        requestHandler.handle(line, SOURCE_IP);
+
+        requestHandler.handle(line, SOURCE_IP);
+
+        assertEquals(Collections.singletonList(ErrorCategory.INTEGRITY), auditTrail.getCategories());
+    }
+
+    @Test
+    public void handle_AuditUnavailable_ReturnsInternalCode() throws Exception {
+        RequestHandler unauditedHandler = handlerWith(new FailingAuditTrail());
+
+        JsonObject response = responseOf(unauditedHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE),
+                SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_AuditUnavailable_ClosesConnection() throws Exception {
+        RequestHandler unauditedHandler = handlerWith(new FailingAuditTrail());
+
+        RequestOutcome outcome = unauditedHandler.handle(signedLine(UNKNOWN_ACTION_BODY, FIRST_NONCE), SOURCE_IP);
+
+        assertFalse(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_AuditUnavailable_KeepsTraceId() throws Exception {
+        RequestHandler unauditedHandler = handlerWith(new FailingAuditTrail());
+
+        JsonObject response = responseOf(unauditedHandler.handle(UNSIGNED_PING, SOURCE_IP));
+
+        assertTrue(response.get(ResponseFactory.TRACE_ID_FIELD).getAsString().matches(EIGHT_HEX_DIGITS));
+    }
+
+    @Test
+    public void rejectInvalidFrame_AnyDetail_RecordsInvalidInputRejection() {
+        requestHandler.rejectInvalidFrame(FRAME_DETAIL, SOURCE_IP);
+
+        assertEquals(Collections.singletonList(ErrorCategory.INVALID_INPUT), auditTrail.getCategories());
+    }
+
+    @Test
+    public void rejectInvalidFrame_AuditUnavailable_ReturnsInternalCode() throws Exception {
+        RequestHandler unauditedHandler = handlerWith(new FailingAuditTrail());
+
+        JsonObject response = responseOf(unauditedHandler.rejectInvalidFrame(FRAME_DETAIL, SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
     private RequestHandler cappedHandler() throws Exception {
@@ -167,7 +260,13 @@ public class RequestHandlerTest {
         handlers.put(Action.PING, new PingHandler());
 
         return new RequestHandler(authenticator, replayGuard, new RequestDispatcher(handlers),
-                new TraceIdGenerator());
+                new TraceIdGenerator(), new RecordingAuditTrail());
+    }
+
+    private RequestHandler handlerWith(AuditTrail trail) throws Exception {
+        MutableClock clock = new MutableClock(Instant.ofEpochSecond(NOW));
+
+        return RequestHandlerFactory.create(new TestAppConfigBuilder().build(), clock, trail);
     }
 
     private String signedLine(String body, String nonce) throws Exception {

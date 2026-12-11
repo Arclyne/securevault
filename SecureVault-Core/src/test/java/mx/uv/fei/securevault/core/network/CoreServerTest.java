@@ -16,6 +16,7 @@ import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.PingHandler;
+import mx.uv.fei.securevault.core.protocol.RecordingAuditTrail;
 import mx.uv.fei.securevault.core.protocol.ResponseFactory;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterAll;
@@ -38,11 +39,13 @@ public class CoreServerTest {
 
     private static Path keystorePath;
     private static CoreServer server;
+    private static RecordingAuditTrail auditTrail;
 
     @BeforeAll
     public static void startServer() throws Exception {
         keystorePath = TestKeystore.generate(folder);
-        server = CoreServer.open(testConfig());
+        auditTrail = new RecordingAuditTrail();
+        server = CoreServer.open(testConfig(), auditTrail);
         Thread serverThread = new Thread(server::serve);
         serverThread.setDaemon(true);
         serverThread.start();
@@ -61,6 +64,13 @@ public class CoreServerTest {
 
         JsonObject response = JsonParser.parseString(responseLine).getAsJsonObject();
         assertEquals(PingHandler.PONG_MESSAGE, response.getAsJsonObject(ResponseFactory.DATA_FIELD).get(ResponseFactory.MESSAGE_FIELD).getAsString());
+    }
+
+    @Test
+    public void serve_UnsignedPing_RecordsClientIpWithoutPort() throws Exception {
+        exchange(UNSIGNED_PING_REQUEST);
+
+        assertTrue(auditTrail.getSourceIps().contains(TestTlsClient.HOST));
     }
 
     @Test

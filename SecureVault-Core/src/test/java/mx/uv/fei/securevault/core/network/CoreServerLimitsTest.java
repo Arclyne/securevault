@@ -13,6 +13,7 @@ import javax.net.ssl.SSLSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
+import mx.uv.fei.securevault.core.protocol.RecordingAuditTrail;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -112,7 +113,7 @@ public class CoreServerLimitsTest {
     }
 
     private void startServer(AppConfig config) throws IOException, GeneralSecurityException {
-        server = CoreServer.open(config);
+        server = CoreServer.open(config, new RecordingAuditTrail());
         Thread serverThread = new Thread(server::serve);
         serverThread.setDaemon(true);
         serverThread.start();

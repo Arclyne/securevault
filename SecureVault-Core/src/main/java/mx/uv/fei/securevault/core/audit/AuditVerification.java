@@ -29,4 +29,8 @@ public final class AuditVerification {
     public Optional<Long> getBrokenEntryId() {
         return brokenEntryId;
     }
+
+    public boolean isConsistent() {
+        return status == AuditChainStatus.INTACT || status == AuditChainStatus.ANCHOR_BEHIND;
+    }
 }
