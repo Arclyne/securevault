@@ -2,8 +2,10 @@ package mx.uv.fei.securevault.core.audit;
 
 
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.AuditRow;
@@ -13,6 +15,7 @@ import mx.uv.fei.securevault.core.protocol.AuditViewer;
 public final class AuditLogViewer implements AuditViewer {
 
     static final String READ_FAILED_MESSAGE = "Could not read the audit log";
+    public static final String UNREADABLE_VALUE = "ILEGIBLE";
 
     private final AuditLogRepository repository;
 
@@ -35,10 +38,16 @@ public final class AuditLogViewer implements AuditViewer {
     }
 
     private static AuditRow toRow(AuditLogRecord record) {
-        AuditLogEntry entry = record.getEntry();
-
-        return new AuditRow(record.getId(), entry.getTimestamp(), entry.getUser(), entry.getSourceIp(),
-                entry.getAction(), entry.getResult(), entry.getDetail(), record.getPreviousHash(),
+        AuditRow row = new AuditRow(record.getId(), Instant.EPOCH, Optional.empty(), UNREADABLE_VALUE,
+                UNREADABLE_VALUE, UNREADABLE_VALUE, UNREADABLE_VALUE, record.getPreviousHash(),
                 record.getCurrentHash());
+        if (record.isReadable()) {
+            AuditLogEntry entry = record.getEntry();
+            row = new AuditRow(record.getId(), entry.getTimestamp(), entry.getUser(), entry.getSourceIp(),
+                    entry.getAction(), entry.getResult(), entry.getDetail(), record.getPreviousHash(),
+                    record.getCurrentHash());
+        }
+
+        return row;
     }
 }

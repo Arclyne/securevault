@@ -21,10 +21,10 @@ public final class AuditChainVerifier {
 
     public AuditVerification verifyFrom(String startHash, List<AuditLogRecord> records, Optional<String> anchorHash)
             throws GeneralSecurityException {
-        Optional<AuditLogRecord> brokenRecord = findFirstBrokenRecord(startHash, records);
+        Optional<AuditVerification> firstBreak = findFirstBreak(startHash, records);
         AuditVerification verification;
-        if (brokenRecord.isPresent()) {
-            verification = AuditVerification.alteredAt(brokenRecord.get().getId());
+        if (firstBreak.isPresent()) {
+            verification = firstBreak.get();
         } else {
             verification = AuditVerification.of(tailStatus(startHash, records, anchorHash));
         }
@@ -32,24 +32,33 @@ public final class AuditChainVerifier {
         return verification;
     }
 
-    private Optional<AuditLogRecord> findFirstBrokenRecord(String startHash, List<AuditLogRecord> records)
+    private Optional<AuditVerification> findFirstBreak(String startHash, List<AuditLogRecord> records)
             throws GeneralSecurityException {
-        Optional<AuditLogRecord> brokenRecord = Optional.empty();
+        Optional<AuditVerification> firstBreak = Optional.empty();
         String expectedPreviousHash = startHash;
-        for (int index = 0; index < records.size() && !brokenRecord.isPresent(); index++) {
+        for (int index = 0; index < records.size() && !firstBreak.isPresent(); index++) {
             AuditLogRecord record = records.get(index);
-            if (!isLinked(record, expectedPreviousHash)) {
-                brokenRecord = Optional.of(record);
-            }
+            firstBreak = breakAt(record, expectedPreviousHash);
             expectedPreviousHash = record.getCurrentHash();
         }
 
-        return brokenRecord;
+        return firstBreak;
     }
 
-    private boolean isLinked(AuditLogRecord record, String expectedPreviousHash) throws GeneralSecurityException {
-        return record.getPreviousHash().equals(expectedPreviousHash)
-                && record.getCurrentHash().equals(hasher.hash(record.getEntry(), record.getPreviousHash()));
+    private Optional<AuditVerification> breakAt(AuditLogRecord record, String expectedPreviousHash)
+            throws GeneralSecurityException {
+        Optional<AuditVerification> broken = Optional.empty();
+        if (!record.isReadable() || !hasValidHash(record)) {
+            broken = Optional.of(AuditVerification.alteredAt(record.getId()));
+        } else if (!expectedPreviousHash.equals(record.getPreviousHash())) {
+            broken = Optional.of(AuditVerification.missingBefore(record.getId()));
+        }
+
+        return broken;
+    }
+
+    private boolean hasValidHash(AuditLogRecord record) throws GeneralSecurityException {
+        return record.getCurrentHash().equals(hasher.hash(record.getEntry(), record.getPreviousHash()));
     }
 
     private AuditChainStatus tailStatus(String startHash, List<AuditLogRecord> records,
@@ -67,12 +76,18 @@ public final class AuditChainVerifier {
     private AuditChainStatus anchorStatus(String startHash, List<AuditLogRecord> records, String anchorHash) {
         AuditChainStatus status = AuditChainStatus.ENTRIES_MISSING_AT_END;
         boolean anchorInChain = anchorHash.equals(startHash)
-                || records.stream().anyMatch(record -> record.getCurrentHash().equals(anchorHash));
-        if (anchorInChain) {
+                || records.stream().anyMatch(record -> anchorHash.equals(record.getCurrentHash()));
+        if (isOneBehind(records, anchorHash)) {
             status = AuditChainStatus.ANCHOR_BEHIND;
+        } else if (anchorInChain) {
+            status = AuditChainStatus.ANCHOR_STALE;
         }
 
         return status;
+    }
+
+    private boolean isOneBehind(List<AuditLogRecord> records, String anchorHash) {
+        return !records.isEmpty() && anchorHash.equals(records.get(records.size() - 1).getPreviousHash());
     }
 
     private String lastHash(String startHash, List<AuditLogRecord> records) {

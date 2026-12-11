@@ -279,23 +279,34 @@ Solo el rol AUDITOR. La petición no lleva campos además del token. Es la alert
 El Core recorre toda `bitacora_seguridad` desde el inicio, recalcula cada HMAC-SHA256 con `SV_LOG_KEY`, compara cada `hash_anterior` y revisa el ancla del archivo. No corrige nada; solo informa. Después registra `BITACORA_VERIFICADA` con el estado (`EXITO` solo si es `INTACT`; `FALLO` en cualquier otro caso).
 
 ```json
-{"status":"OK","data":{"chain":{"status":"ENTRY_ALTERED","consistent":false,"brokenEntryId":12}}}
+{"status":"OK","data":{"chain":{"status":"ENTRY_ALTERED","consistent":false,"brokenEntryId":12,"recorded":true}}}
 ```
 
 | `status` | Significado | `consistent` |
 |---|---|---|
 | `INTACT` | Todas las filas y el ancla coinciden | `true` |
-| `ANCHOR_BEHIND` | El ancla apunta a una fila anterior a la última (por ejemplo, tras una caída) | `true` |
-| `ENTRY_ALTERED` | La fila `brokenEntryId` se modificó o se insertó a mano | `false` |
+| `ANCHOR_BEHIND` | El ancla está exactamente una fila atrás (la ventana normal tras una caída) | `true` |
+| `ENTRY_ALTERED` | La fila `brokenEntryId` se modificó, se insertó a mano o no se puede leer | `false` |
+| `ENTRIES_MISSING_BEFORE` | La fila `brokenEntryId` es auténtica, pero se borraron filas justo antes de ella | `false` |
 | `ENTRIES_MISSING_AT_END` | Se borraron filas del final | `false` |
+| `ANCHOR_STALE` | El ancla apunta a una fila dos o más lugares atrás (por ejemplo, se restauró un ancla vieja) | `false` |
 | `ANCHOR_MISSING` | Hay filas pero no hay archivo de ancla | `false` |
 
-`brokenEntryId` solo viene con `ENTRY_ALTERED`; en los demás casos es `null`.
+- `brokenEntryId` solo viene con `ENTRY_ALTERED` y `ENTRIES_MISSING_BEFORE`; en los demás casos es `null`.
+- `recorded` dice si se pudo registrar `BITACORA_VERIFICADA`. Con una cadena rota al final el Core no puede agregar filas, así que devuelve el estado con `recorded:false` en lugar de un 500.
+- El cliente debe mostrar una alerta con cualquier estado distinto de `INTACT`.
+- La revisión se hace bajo el mismo candado que las escrituras de la bitácora, para que una escritura simultánea no cause una falsa alarma.
 
 | Código | Cuándo |
 |---|---|
 | 100 | Token inválido, revocado o de una cuenta que cambió |
 | 200 | El rol no es AUDITOR |
-| 500 | Falló la base, no se pudo leer el ancla o no se pudo registrar la verificación |
+| 500 | Falló la base, no se pudo leer el ancla, o la cadena está bien y aun así no se pudo registrar la verificación |
+
+Límites conocidos:
+
+- Si se borran filas del final, se pierde el ancla o el ancla queda dos o más filas atrás, el Core rechaza toda escritura nueva en la bitácora. Como el login también escribe, el auditor no puede iniciar sesión para verlo; esa alerta solo aparece en el log de arranque del Core. La prueba E-36 (modificar una fila) sí llega al auditor.
+- Se lee la tabla completa en cada verificación. Está bien para el tamaño de la demo; una tabla muy grande necesitaría leerla por partes.
+- Después de una alteración no hay forma de reiniciar la cadena: cada verificación posterior reporta la misma primera ruptura.
 
 La revisión de cada orden (CORRECTA o CORRUPTA) se agrega a esta misma respuesta en la siguiente subfase.

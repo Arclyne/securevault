@@ -22,6 +22,10 @@ public final class AuditVerification {
         return new AuditVerification(AuditChainStatus.ENTRY_ALTERED, Optional.of(entryId));
     }
 
+    public static AuditVerification missingBefore(long entryId) {
+        return new AuditVerification(AuditChainStatus.ENTRIES_MISSING_BEFORE, Optional.of(entryId));
+    }
+
     public AuditChainStatus getStatus() {
         return status;
     }

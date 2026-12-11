@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 
 import mx.uv.fei.securevault.core.audit.AuditChainStatus;
-import mx.uv.fei.securevault.core.audit.AuditLog;
 import mx.uv.fei.securevault.core.audit.AuditLogFactory;
 import mx.uv.fei.securevault.core.audit.AuditVerification;
 import mx.uv.fei.securevault.core.config.AppConfig;
@@ -70,17 +69,10 @@ public final class Main {
         }
     }
 
-    private static AuditLog prepareAuditLog(AppConfig config) throws AuditFailureException {
+    private static AuditServices auditServicesFor(AppConfig config) throws AuditFailureException {
         reportAuditChain(AuditLogFactory.createInspector(config).inspect());
 
-        return AuditLogFactory.createLog(config, Clock.systemUTC());
-    }
-
-    private static AuditServices auditServicesFor(AppConfig config) throws AuditFailureException {
-        AuditLog auditLog = prepareAuditLog(config);
-
-        return new AuditServices(auditLog, AuditLogFactory.createViewer(config),
-                AuditLogFactory.createChainChecker(config, auditLog));
+        return AuditLogFactory.createServices(config, Clock.systemUTC());
     }
 
     private static void reportAuditChain(AuditVerification verification) {

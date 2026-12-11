@@ -6,6 +6,7 @@ import java.time.Clock;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.protocol.AuditServices;
 
 
 public final class AuditLogFactory {
@@ -18,19 +19,15 @@ public final class AuditLogFactory {
                 new AuditChainVerifier(new AuditEntryHasher(config.getSecurityLogKey())), anchorFor(config));
     }
 
-    public static AuditLog createLog(AppConfig config, Clock clock) {
-        AuditChain chain = new AuditChain(repositoryFor(config), new AuditEntryHasher(config.getSecurityLogKey()),
+    public static AuditServices createServices(AppConfig config, Clock clock) {
+        AuditLogRepository repository = repositoryFor(config);
+        AuditChain chain = new AuditChain(repository, new AuditEntryHasher(config.getSecurityLogKey()),
                 anchorFor(config));
+        AuditLog auditLog = new AuditLog(chain, clock);
+        ChainInspection inspection = new LockedChainInspection(chain, createInspector(config));
 
-        return new AuditLog(chain, clock);
-    }
-
-    public static AuditChainChecker createChainChecker(AppConfig config, AuditLog auditLog) {
-        return new AuditChainChecker(createInspector(config), auditLog);
-    }
-
-    public static AuditLogViewer createViewer(AppConfig config) {
-        return new AuditLogViewer(repositoryFor(config));
+        return new AuditServices(auditLog, new AuditLogViewer(repository),
+                new AuditChainChecker(inspection, auditLog));
     }
 
     private static AuditLogRepository repositoryFor(AppConfig config) {

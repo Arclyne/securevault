@@ -279,7 +279,8 @@ public class AuditChainDatabaseTest {
     }
 
     @Test
-    public void verifyChain_AnyChain_RecordsVerification() throws Exception {
+    public void verifyChain_IntactChain_RecordsVerification() throws Exception {
+        assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
         chainChecker().verifyChain(TestSessions.auditorClaims(TestAuditEntries.TIMESTAMP),
                 TestAuditEntries.SOURCE_IP);
 
@@ -479,7 +480,7 @@ public class AuditChainDatabaseTest {
     }
 
     private AuditChainChecker chainChecker() {
-        return new AuditChainChecker(inspector(), auditLog());
+        return new AuditChainChecker(new LockedChainInspection(chain, inspector()), auditLog());
     }
 
     private AuditLog auditLog() {

@@ -22,6 +22,7 @@ public class VerifyIntegrityHandlerTest {
     private static final Instant ISSUED_AT = Instant.parse("2026-12-11T17:00:00Z");
     private static final String ALTERED_STATUS = "ENTRY_ALTERED";
     private static final long BROKEN_ENTRY_ID = 12L;
+    private static final boolean NOT_RECORDED = false;
 
     private FixedIntegrityChecker checker;
     private SessionClaims auditor;
@@ -36,32 +37,47 @@ public class VerifyIntegrityHandlerTest {
 
     @Test
     public void handle_IntactChain_ReturnsIntactStatus() throws Exception {
-        assertEquals(FixedIntegrityChecker.INTACT_STATUS,
-                chain().get(VerifyIntegrityHandler.STATUS_FIELD).getAsString());
+        JsonObject chain = chain();
+
+        assertEquals(FixedIntegrityChecker.INTACT_STATUS, chain.get(VerifyIntegrityHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_IntactChain_ReturnsConsistent() throws Exception {
-        assertTrue(chain().get(VerifyIntegrityHandler.CONSISTENT_FIELD).getAsBoolean());
+        JsonObject chain = chain();
+
+        assertTrue(chain.get(VerifyIntegrityHandler.CONSISTENT_FIELD).getAsBoolean());
     }
 
     @Test
     public void handle_IntactChain_ReturnsNullBrokenEntry() throws Exception {
-        assertTrue(chain().get(VerifyIntegrityHandler.BROKEN_ENTRY_FIELD).isJsonNull());
+        JsonObject chain = chain();
+
+        assertTrue(chain.get(VerifyIntegrityHandler.BROKEN_ENTRY_FIELD).isJsonNull());
     }
 
     @Test
     public void handle_AlteredChain_ReturnsInconsistent() throws Exception {
-        checker.reportWith(new ChainReport(ALTERED_STATUS, false, Optional.of(BROKEN_ENTRY_ID)));
+        checker.reportWith(new ChainReport(ALTERED_STATUS, false, Optional.of(BROKEN_ENTRY_ID), NOT_RECORDED));
+        JsonObject chain = chain();
 
-        assertFalse(chain().get(VerifyIntegrityHandler.CONSISTENT_FIELD).getAsBoolean());
+        assertFalse(chain.get(VerifyIntegrityHandler.CONSISTENT_FIELD).getAsBoolean());
+    }
+
+    @Test
+    public void handle_UnrecordedCheck_ReturnsNotRecorded() throws Exception {
+        checker.reportWith(new ChainReport(ALTERED_STATUS, false, Optional.of(BROKEN_ENTRY_ID), NOT_RECORDED));
+        JsonObject chain = chain();
+
+        assertFalse(chain.get(VerifyIntegrityHandler.RECORDED_FIELD).getAsBoolean());
     }
 
     @Test
     public void handle_AlteredChain_ReturnsBrokenEntry() throws Exception {
-        checker.reportWith(new ChainReport(ALTERED_STATUS, false, Optional.of(BROKEN_ENTRY_ID)));
+        checker.reportWith(new ChainReport(ALTERED_STATUS, false, Optional.of(BROKEN_ENTRY_ID), NOT_RECORDED));
+        JsonObject chain = chain();
 
-        assertEquals(BROKEN_ENTRY_ID, chain().get(VerifyIntegrityHandler.BROKEN_ENTRY_FIELD).getAsLong());
+        assertEquals(BROKEN_ENTRY_ID, chain.get(VerifyIntegrityHandler.BROKEN_ENTRY_FIELD).getAsLong());
     }
 
     @Test

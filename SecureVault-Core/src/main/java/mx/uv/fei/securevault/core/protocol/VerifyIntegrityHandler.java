@@ -11,6 +11,7 @@ public final class VerifyIntegrityHandler implements ActionHandler {
     public static final String STATUS_FIELD = "status";
     public static final String CONSISTENT_FIELD = "consistent";
     public static final String BROKEN_ENTRY_FIELD = "brokenEntryId";
+    public static final String RECORDED_FIELD = "recorded";
     private static final String MISSING_SESSION_MESSAGE = "Integrity check reached the handler without a session";
     private static final String CHECK_FAILED_MESSAGE = "Audit log integrity could not be checked";
 
@@ -46,6 +47,7 @@ public final class VerifyIntegrityHandler implements ActionHandler {
         chain.addProperty(STATUS_FIELD, report.getStatus());
         chain.addProperty(CONSISTENT_FIELD, report.isConsistent());
         chain.addProperty(BROKEN_ENTRY_FIELD, report.getBrokenEntryId().orElse(null));
+        chain.addProperty(RECORDED_FIELD, report.isRecorded());
 
         return chain;
     }

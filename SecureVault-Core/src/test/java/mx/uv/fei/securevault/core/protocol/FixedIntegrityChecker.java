@@ -14,7 +14,7 @@ public final class FixedIntegrityChecker implements IntegrityChecker {
     private static final String UNAVAILABLE_MESSAGE = "Audit log unavailable";
 
     private final List<SessionClaims> checkers = new ArrayList<>();
-    private ChainReport report = new ChainReport(INTACT_STATUS, true, Optional.empty());
+    private ChainReport report = new ChainReport(INTACT_STATUS, true, Optional.empty(), true);
     private boolean unavailable;
 
     public void reportWith(ChainReport fixed) {

@@ -10,10 +10,14 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.stream.Stream;
 
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 
 public final class AuditLogRepository {
@@ -49,6 +53,9 @@ public final class AuditLogRepository {
     private static final String DETAIL_COLUMN = "detalle";
     private static final String PREVIOUS_HASH_COLUMN = "hash_anterior";
     private static final String CURRENT_HASH_COLUMN = "hash_actual";
+
+    private static final Logger log = LoggerFactory.getLogger(AuditLogRepository.class);
+    private static final String UNREADABLE_ROW_LOG = "Audit log row {} could not be read: {}";
 
     private final DatabaseConnectionFactory connectionFactory;
 
@@ -133,12 +140,37 @@ public final class AuditLogRepository {
     }
 
     private AuditLogRecord readRecord(ResultSet rows) throws SQLException {
-        AuditLogEntry entry = new AuditLogEntry(rows.getTimestamp(TIMESTAMP_COLUMN, utcCalendar()).toInstant(),
-                Optional.ofNullable(rows.getString(USER_COLUMN)), rows.getString(SOURCE_IP_COLUMN),
-                rows.getString(ACTION_COLUMN), rows.getString(RESULT_COLUMN), rows.getString(DETAIL_COLUMN));
+        long id = rows.getLong(ID_COLUMN);
+        String previousHash = rows.getString(PREVIOUS_HASH_COLUMN);
+        String currentHash = rows.getString(CURRENT_HASH_COLUMN);
+        Optional<AuditLogEntry> entry;
+        try {
+            entry = readEntry(rows);
+        } catch (SQLException e) {
+            log.warn(UNREADABLE_ROW_LOG, id, e.getMessage());
+            entry = Optional.empty();
+        }
+        AuditLogRecord record = AuditLogRecord.unreadable(id, previousHash, currentHash);
+        if (entry.isPresent() && previousHash != null && currentHash != null) {
+            record = new AuditLogRecord(id, entry.get(), previousHash, currentHash);
+        }
 
-        return new AuditLogRecord(rows.getLong(ID_COLUMN), entry, rows.getString(PREVIOUS_HASH_COLUMN),
-                rows.getString(CURRENT_HASH_COLUMN));
+        return record;
+    }
+
+    private Optional<AuditLogEntry> readEntry(ResultSet rows) throws SQLException {
+        Timestamp timestamp = rows.getTimestamp(TIMESTAMP_COLUMN, utcCalendar());
+        String sourceIp = rows.getString(SOURCE_IP_COLUMN);
+        String action = rows.getString(ACTION_COLUMN);
+        String result = rows.getString(RESULT_COLUMN);
+        String detail = rows.getString(DETAIL_COLUMN);
+        Optional<AuditLogEntry> entry = Optional.empty();
+        if (Stream.of(timestamp, sourceIp, action, result, detail).allMatch(Objects::nonNull)) {
+            entry = Optional.of(new AuditLogEntry(timestamp.toInstant(),
+                    Optional.ofNullable(rows.getString(USER_COLUMN)), sourceIp, action, result, detail));
+        }
+
+        return entry;
     }
 
     private Calendar utcCalendar() {
