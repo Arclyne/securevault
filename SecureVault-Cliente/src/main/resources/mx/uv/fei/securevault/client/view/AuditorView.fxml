@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="mx.uv.fei.securevault.client.controller.AuditorController"
+            prefWidth="1100" prefHeight="650">
+    <top>
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <padding>
+                <Insets top="12" right="20" bottom="12" left="20"/>
+            </padding>
+            <Label text="SecureVault · Oficial de seguridad"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="sessionUserLabel"/>
+            <Button fx:id="logOutButton" text="Cerrar sesión" onAction="#logOut"/>
+        </HBox>
+    </top>
+    <center>
+        <VBox spacing="10">
+            <padding>
+                <Insets top="10" right="20" bottom="20" left="20"/>
+            </padding>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Button fx:id="verifyIntegrityButton" text="Verificar integridad"
+                        onAction="#verifyIntegrity"/>
+                <Button fx:id="refreshAuditLogButton" text="Actualizar" onAction="#refreshAuditLog"/>
+                <Label fx:id="integrityResultLabel" text="Sin verificar" wrapText="true"/>
+            </HBox>
+            <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
+                <Tab text="Bitácora de seguridad">
+                    <TableView fx:id="auditLogTableView">
+                        <placeholder>
+                            <Label text="La bitácora está vacía"/>
+                        </placeholder>
+                        <columns>
+                            <TableColumn fx:id="entryIdTableColumn" text="#" prefWidth="50"/>
+                            <TableColumn fx:id="occurredAtTableColumn" text="Fecha" prefWidth="140"/>
+                            <TableColumn fx:id="usernameTableColumn" text="Usuario" prefWidth="100"/>
+                            <TableColumn fx:id="sourceIpTableColumn" text="IP de origen" prefWidth="110"/>
+                            <TableColumn fx:id="actionTableColumn" text="Acción" prefWidth="120"/>
+                            <TableColumn fx:id="resultTableColumn" text="Resultado" prefWidth="80"/>
+                            <TableColumn fx:id="detailTableColumn" text="Detalle" prefWidth="200"/>
+                            <TableColumn fx:id="previousHashTableColumn" text="Hash anterior" prefWidth="130"/>
+                            <TableColumn fx:id="currentHashTableColumn" text="Hash actual" prefWidth="130"/>
+                        </columns>
+                    </TableView>
+                </Tab>
+                <Tab text="Órdenes y firmas">
+                    <TableView fx:id="auditedOrdersTableView">
+                        <placeholder>
+                            <Label text="No hay órdenes registradas"/>
+                        </placeholder>
+                        <columns>
+                            <TableColumn fx:id="folioTableColumn" text="Folio" prefWidth="150"/>
+                            <TableColumn fx:id="requesterTableColumn" text="Solicitante" prefWidth="110"/>
+                            <TableColumn fx:id="authorizerTableColumn" text="Autorizador" prefWidth="110"/>
+                            <TableColumn fx:id="statusTableColumn" text="Estado" prefWidth="90"/>
+                            <TableColumn fx:id="requesterSignatureTableColumn" text="Firma del solicitante" prefWidth="160"/>
+                            <TableColumn fx:id="authorizerSignatureTableColumn" text="Firma del autorizador" prefWidth="160"/>
+                        </columns>
+                    </TableView>
+                </Tab>
+            </TabPane>
+        </VBox>
+    </center>
+</BorderPane>

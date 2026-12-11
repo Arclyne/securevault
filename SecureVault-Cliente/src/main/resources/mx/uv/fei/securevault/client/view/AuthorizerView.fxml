@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.ColumnConstraints?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="mx.uv.fei.securevault.client.controller.AuthorizerController"
+            prefWidth="1050" prefHeight="650">
+    <top>
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <padding>
+                <Insets top="12" right="20" bottom="12" left="20"/>
+            </padding>
+            <Label text="SecureVault · Autorizador"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="sessionUserLabel"/>
+            <Button fx:id="logOutButton" text="Cerrar sesión" onAction="#logOut"/>
+        </HBox>
+    </top>
+    <center>
+        <VBox spacing="8">
+            <padding>
+                <Insets top="10" right="10" bottom="20" left="20"/>
+            </padding>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Label text="Órdenes pendientes"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="refreshPendingOrdersButton" text="Actualizar"
+                        onAction="#refreshPendingOrders"/>
+            </HBox>
+            <TableView fx:id="pendingOrdersTableView" VBox.vgrow="ALWAYS">
+                <placeholder>
+                    <Label text="No hay órdenes pendientes"/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="folioTableColumn" text="Folio" prefWidth="150"/>
+                    <TableColumn fx:id="requesterTableColumn" text="Solicitante" prefWidth="110"/>
+                    <TableColumn fx:id="amountTableColumn" text="Monto" prefWidth="100"/>
+                    <TableColumn fx:id="createdAtTableColumn" text="Creada" prefWidth="120"/>
+                </columns>
+            </TableView>
+        </VBox>
+    </center>
+    <right>
+        <VBox spacing="8" prefWidth="420">
+            <padding>
+                <Insets top="10" right="20" bottom="20" left="10"/>
+            </padding>
+            <Label text="Detalle de la orden"/>
+            <GridPane hgap="10" vgap="8">
+                <columnConstraints>
+                    <ColumnConstraints minWidth="130"/>
+                    <ColumnConstraints hgrow="ALWAYS"/>
+                </columnConstraints>
+                <Label text="Folio" GridPane.rowIndex="0" GridPane.columnIndex="0"/>
+                <Label fx:id="folioLabel" text="—" GridPane.rowIndex="0" GridPane.columnIndex="1"/>
+                <Label text="Solicitante" GridPane.rowIndex="1" GridPane.columnIndex="0"/>
+                <Label fx:id="requesterLabel" text="—" GridPane.rowIndex="1" GridPane.columnIndex="1"/>
+                <Label text="Monto" GridPane.rowIndex="2" GridPane.columnIndex="0"/>
+                <Label fx:id="amountLabel" text="—" GridPane.rowIndex="2" GridPane.columnIndex="1"/>
+                <Label text="Beneficiario" GridPane.rowIndex="3" GridPane.columnIndex="0"/>
+                <Label fx:id="beneficiaryLabel" text="—" wrapText="true"
+                       GridPane.rowIndex="3" GridPane.columnIndex="1"/>
+                <Label text="Documento" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
+                <HBox spacing="8" alignment="CENTER_LEFT" GridPane.rowIndex="4" GridPane.columnIndex="1">
+                    <Label fx:id="documentNameLabel" text="—"/>
+                    <Button fx:id="openDocumentButton" text="Ver documento"
+                            onAction="#openSupportingDocument"/>
+                </HBox>
+                <Label text="Huella SHA-256" GridPane.rowIndex="5" GridPane.columnIndex="0"/>
+                <Label fx:id="documentHashLabel" text="—" wrapText="true"
+                       GridPane.rowIndex="5" GridPane.columnIndex="1"/>
+                <Label text="Firma del solicitante" GridPane.rowIndex="6" GridPane.columnIndex="0"/>
+                <Label fx:id="requesterSignatureLabel" text="Sin verificar"
+                       GridPane.rowIndex="6" GridPane.columnIndex="1"/>
+            </GridPane>
+            <Label text="Descripción"/>
+            <TextArea fx:id="descriptionTextArea" editable="false" wrapText="true"
+                      prefRowCount="4"/>
+            <HBox spacing="8">
+                <Button fx:id="rejectOrderButton" text="Rechazar orden" disable="true"
+                        onAction="#rejectOrder"/>
+                <Button fx:id="approveOrderButton" text="Aprobar orden" disable="true"
+                        onAction="#approveOrder"/>
+            </HBox>
+            <Label fx:id="statusLabel" wrapText="true"/>
+        </VBox>
+    </right>
+</BorderPane>
