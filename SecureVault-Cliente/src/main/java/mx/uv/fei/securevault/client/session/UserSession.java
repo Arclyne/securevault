@@ -7,10 +7,12 @@ public final class UserSession {
 
     private final String username;
     private final Role role;
+    private final String token;
 
-    public UserSession(String username, Role role) {
+    public UserSession(String username, Role role, String token) {
         this.username = username;
         this.role = role;
+        this.token = token;
     }
 
     public String getUsername() {
@@ -19,6 +21,10 @@ public final class UserSession {
 
     public Role getRole() {
         return role;
+    }
+
+    public String getToken() {
+        return token;
     }
 
     public String getSummary() {

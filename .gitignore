@@ -21,3 +21,4 @@ nbproject/private/
 *totp-secret*
 *totp-usuarios*
 *llaves-usuarios*
+/SecureVault-Cliente/proxy.cer

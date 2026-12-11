@@ -40,7 +40,7 @@ public class AuditorController {
 
     @FXML
     private void logOut() {
-        navigator.showLogin();
+        navigator.endSession();
     }
 
     @FXML

@@ -72,7 +72,7 @@ public class OperatorController {
 
     @FXML
     private void logOut() {
-        navigator.showLogin();
+        navigator.endSession();
     }
 
     @FXML
