@@ -41,7 +41,7 @@
                 <Tab text="Bitácora de seguridad">
                     <TableView fx:id="auditLogTableView">
                         <placeholder>
-                            <Label text="La bitácora está vacía"/>
+                            <Label text="Presiona &quot;Actualizar&quot; para consultar la bitácora"/>
                         </placeholder>
                         <columns>
                             <TableColumn fx:id="entryIdTableColumn" text="#" prefWidth="50"/>
@@ -56,18 +56,15 @@
                         </columns>
                     </TableView>
                 </Tab>
-                <Tab text="Órdenes y firmas">
+                <Tab text="Órdenes verificadas">
                     <TableView fx:id="auditedOrdersTableView">
                         <placeholder>
-                            <Label text="No hay órdenes registradas"/>
+                            <Label text="Presiona &quot;Verificar integridad&quot; para revisar las órdenes"/>
                         </placeholder>
                         <columns>
-                            <TableColumn fx:id="folioTableColumn" text="Folio" prefWidth="150"/>
-                            <TableColumn fx:id="requesterTableColumn" text="Solicitante" prefWidth="110"/>
-                            <TableColumn fx:id="authorizerTableColumn" text="Autorizador" prefWidth="110"/>
-                            <TableColumn fx:id="statusTableColumn" text="Estado" prefWidth="90"/>
-                            <TableColumn fx:id="requesterSignatureTableColumn" text="Firma del solicitante" prefWidth="160"/>
-                            <TableColumn fx:id="authorizerSignatureTableColumn" text="Firma del autorizador" prefWidth="160"/>
+                            <TableColumn fx:id="folioTableColumn" text="Folio" prefWidth="300"/>
+                            <TableColumn fx:id="verdictTableColumn" text="Veredicto" prefWidth="120"/>
+                            <TableColumn fx:id="reasonTableColumn" text="Motivo" prefWidth="400"/>
                         </columns>
                     </TableView>
                 </Tab>
