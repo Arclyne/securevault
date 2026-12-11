@@ -35,7 +35,8 @@ public final class UserRepository implements CredentialStore {
                     + "WHERE id = ? AND activo = 1 AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
     private static final String SQL_RECORD_TOTP_STEP =
             "UPDATE usuarios SET totp_ultimo_paso = ? "
-                    + "WHERE id = ? AND activo = 1 AND (totp_ultimo_paso IS NULL OR totp_ultimo_paso < ?)";
+                    + "WHERE id = ? AND activo = 1 AND (totp_ultimo_paso IS NULL OR totp_ultimo_paso < ?) "
+                    + "AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
     private static final String UTC_ZONE = "UTC";
     private static final int FAILED_THRESHOLD_PARAMETER = 1;
     private static final int FAILED_EXPONENT_BASE_PARAMETER = 2;
@@ -50,6 +51,7 @@ public final class UserRepository implements CredentialStore {
     private static final int TOTP_STEP_PARAMETER = 1;
     private static final int TOTP_USER_ID_PARAMETER = 2;
     private static final int TOTP_PREVIOUS_STEP_PARAMETER = 3;
+    private static final int TOTP_NOW_PARAMETER = 4;
     private static final int ONE_ROW = 1;
     private static final String UNKNOWN_ROLE_MESSAGE = "Unknown role in the users table";
     private static final int USERNAME_PARAMETER = 1;
@@ -111,13 +113,14 @@ public final class UserRepository implements CredentialStore {
     }
 
     @Override
-    public boolean recordTotpStep(long userId, long step) throws SQLException {
+    public boolean recordTotpStep(long userId, long step, Instant now) throws SQLException {
         int updatedRows;
         try (Connection connection = connectionFactory.open();
              PreparedStatement statement = connection.prepareStatement(SQL_RECORD_TOTP_STEP)) {
             statement.setLong(TOTP_STEP_PARAMETER, step);
             statement.setLong(TOTP_USER_ID_PARAMETER, userId);
             statement.setLong(TOTP_PREVIOUS_STEP_PARAMETER, step);
+            statement.setTimestamp(TOTP_NOW_PARAMETER, Timestamp.from(now), utcCalendar());
             updatedRows = statement.executeUpdate();
         }
 

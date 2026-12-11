@@ -3,6 +3,7 @@ package mx.uv.fei.securevault.core.user;
 
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.Optional;
 
 
 final class FailedAttemptRecorder {
@@ -13,17 +14,16 @@ final class FailedAttemptRecorder {
         this.store = store;
     }
 
-    LoginOutcome record(UserCredentials account, Instant now, LoginOutcome failure) throws SQLException {
-        return store.recordFailedLogin(account.getId(), now).map(attempts -> outcomeOf(attempts, failure))
-                .orElse(LoginOutcome.LOCKED);
-    }
-
-    private static LoginOutcome outcomeOf(int failedAttempts, LoginOutcome failure) {
-        LoginOutcome outcome = failure;
-        if (LockoutPolicy.locksAccount(failedAttempts)) {
-            outcome = LoginOutcome.ACCOUNT_LOCKED;
+    AttemptCount record(UserCredentials account, Instant now) throws SQLException {
+        Optional<Integer> failedAttempts = store.recordFailedLogin(account.getId(), now);
+        AttemptCount count = AttemptCount.ALREADY_LOCKED;
+        if (failedAttempts.isPresent()) {
+            count = AttemptCount.COUNTED;
+            if (LockoutPolicy.locksAccount(failedAttempts.get())) {
+                count = AttemptCount.LOCKED_NOW;
+            }
         }
 
-        return outcome;
+        return count;
     }
 }

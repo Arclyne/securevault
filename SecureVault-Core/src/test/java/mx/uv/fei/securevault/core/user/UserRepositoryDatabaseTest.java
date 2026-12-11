@@ -217,28 +217,42 @@ public class UserRepositoryDatabaseTest {
 
     @Test
     public void recordTotpStep_FirstStep_ReturnsTrue() throws Exception {
-        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP));
+        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW));
     }
 
     @Test
     public void recordTotpStep_SameStepTwice_ReturnsFalse() throws Exception {
-        repository.recordTotpStep(lockedUserId(), TOTP_STEP);
+        repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW);
 
-        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP));
+        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW));
     }
 
     @Test
     public void recordTotpStep_OlderStep_ReturnsFalse() throws Exception {
-        repository.recordTotpStep(lockedUserId(), TOTP_STEP);
+        repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW);
 
-        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP - 1));
+        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP - 1, NOW));
     }
 
     @Test
     public void recordTotpStep_NewerStep_ReturnsTrue() throws Exception {
-        repository.recordTotpStep(lockedUserId(), TOTP_STEP);
+        repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW);
 
-        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP + 1));
+        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP + 1, NOW));
+    }
+
+    @Test
+    public void recordTotpStep_WhileLocked_ReturnsFalse() throws Exception {
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
+
+        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW));
+    }
+
+    @Test
+    public void recordTotpStep_AfterLockExpires_ReturnsTrue() throws Exception {
+        failTimes(LockoutPolicy.LOCK_THRESHOLD);
+
+        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP, NOW.plus(ONE_MINUTE)));
     }
 
     @Test
@@ -256,7 +270,7 @@ public class UserRepositoryDatabaseTest {
                 results.add(executor.submit(() -> {
                     start.await();
 
-                    return repository.recordTotpStep(userId, step);
+                    return repository.recordTotpStep(userId, step, NOW);
                 }));
             }
             start.countDown();

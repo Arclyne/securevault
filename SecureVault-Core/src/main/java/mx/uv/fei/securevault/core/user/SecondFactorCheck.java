@@ -21,18 +21,26 @@ final class SecondFactorCheck {
         this.secondFactor = secondFactor;
     }
 
-    LoginOutcome check(UserCredentials account, TotpCode code, Instant now)
-            throws SQLException, GeneralSecurityException {
-        LoginOutcome outcome = LoginOutcome.BAD_TOTP;
+    TotpCheck check(UserCredentials account, TotpCode code, Instant now) throws SQLException, GeneralSecurityException {
+        TotpCheck result;
         try {
-            Optional<Long> step = secondFactor.matchingStep(account, code, now);
-            if (step.isPresent() && store.recordTotpStep(account.getId(), step.get())) {
-                outcome = LoginOutcome.SUCCESS;
-            }
+            result = record(account, secondFactor.matchingStep(account, code, now), now);
         } catch (AEADBadTagException e) {
-            outcome = LoginOutcome.UNREADABLE_TOTP_SECRET;
+            result = TotpCheck.UNREADABLE_SECRET;
         }
 
-        return outcome;
+        return result;
+    }
+
+    private TotpCheck record(UserCredentials account, Optional<Long> step, Instant now) throws SQLException {
+        TotpCheck result = TotpCheck.REJECTED;
+        if (step.isPresent()) {
+            result = TotpCheck.NOT_RECORDED;
+            if (store.recordTotpStep(account.getId(), step.get(), now)) {
+                result = TotpCheck.ACCEPTED;
+            }
+        }
+
+        return result;
     }
 }

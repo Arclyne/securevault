@@ -16,5 +16,5 @@ public interface CredentialStore {
 
     boolean recordSuccessfulLogin(long userId, Instant now) throws SQLException;
 
-    boolean recordTotpStep(long userId, long step) throws SQLException;
+    boolean recordTotpStep(long userId, long step, Instant now) throws SQLException;
 }

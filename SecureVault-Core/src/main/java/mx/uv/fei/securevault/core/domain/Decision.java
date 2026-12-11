@@ -5,21 +5,23 @@ import java.util.Optional;
 
 
 public enum Decision {
-    APPROVE(OrderStatus.APPROVED),
-    REJECT(OrderStatus.REJECTED);
+    APPROVE("APROBADA", OrderStatus.APPROVED),
+    REJECT("RECHAZADA", OrderStatus.REJECTED);
 
-    private static final String INVALID_DECISION_MESSAGE = "Decision must be APROBADA or RECHAZADA";
+    private static final String INVALID_DECISION_MESSAGE = "Decision is not valid";
 
+    private final String protocolValue;
     private final OrderStatus status;
 
-    Decision(OrderStatus status) {
+    Decision(String protocolValue, OrderStatus status) {
+        this.protocolValue = protocolValue;
         this.status = status;
     }
 
     public static Decision fromProtocolValue(String value) {
         Optional<Decision> found = Optional.empty();
         for (Decision candidate : values()) {
-            if (candidate.getProtocolValue().equals(value)) {
+            if (candidate.protocolValue.equals(value)) {
                 found = Optional.of(candidate);
             }
         }
@@ -28,7 +30,7 @@ public enum Decision {
     }
 
     public String getProtocolValue() {
-        return status.getDatabaseValue();
+        return protocolValue;
     }
 
     public OrderStatus getStatus() {

@@ -60,7 +60,7 @@ public final class LoginService {
         } else if (account.isLockedAt(now)) {
             outcome = LoginOutcome.LOCKED;
         } else if (check != PasswordCheck.MATCH) {
-            outcome = failedAttempts.record(account, now, LoginOutcome.BAD_PASSWORD);
+            outcome = registerFailure(account, now, LoginOutcome.BAD_PASSWORD);
         } else {
             outcome = conclude(account, now, secondFactorCheck.check(account, code, now));
         }
@@ -68,16 +68,37 @@ public final class LoginService {
         return outcome;
     }
 
-    private LoginOutcome conclude(UserCredentials account, Instant now, LoginOutcome secondFactorOutcome)
-            throws SQLException {
+    private LoginOutcome conclude(UserCredentials account, Instant now, TotpCheck check) throws SQLException {
         LoginOutcome outcome;
-        if (secondFactorOutcome == LoginOutcome.SUCCESS) {
+        if (check == TotpCheck.ACCEPTED) {
             outcome = admit(account, now);
         } else {
-            outcome = failedAttempts.record(account, now, secondFactorOutcome);
+            outcome = registerFailure(account, now, failureOf(check));
         }
 
         return outcome;
+    }
+
+    private LoginOutcome registerFailure(UserCredentials account, Instant now, LoginOutcome failure)
+            throws SQLException {
+        AttemptCount count = failedAttempts.record(account, now);
+        LoginOutcome outcome = failure;
+        if (count == AttemptCount.LOCKED_NOW) {
+            outcome = LoginOutcome.ACCOUNT_LOCKED;
+        } else if (count == AttemptCount.ALREADY_LOCKED) {
+            outcome = LoginOutcome.LOCKED;
+        }
+
+        return outcome;
+    }
+
+    private static LoginOutcome failureOf(TotpCheck check) {
+        LoginOutcome failure = LoginOutcome.BAD_TOTP;
+        if (check == TotpCheck.UNREADABLE_SECRET) {
+            failure = LoginOutcome.UNREADABLE_TOTP_SECRET;
+        }
+
+        return failure;
     }
 
     private LoginOutcome admit(UserCredentials account, Instant now) throws SQLException {

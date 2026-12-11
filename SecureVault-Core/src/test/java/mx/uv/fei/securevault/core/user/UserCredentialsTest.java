@@ -18,7 +18,6 @@ public class UserCredentialsTest {
 
     private static final Instant NOW = Instant.parse("2026-12-11T17:00:00Z");
     private static final Duration ONE_MINUTE = Duration.ofMinutes(1);
-    private static final long USER_ID = 5L;
     private static final int ITERATIONS = 600000;
 
     @Test
@@ -32,6 +31,11 @@ public class UserCredentialsTest {
     }
 
     @Test
+    public void isLockedAt_LockInThePast_ReturnsFalse() {
+        assertFalse(accountLockedUntil(Optional.of(NOW.minus(ONE_MINUTE))).isLockedAt(NOW));
+    }
+
+    @Test
     public void isLockedAt_LockEndingNow_ReturnsFalse() {
         assertFalse(accountLockedUntil(Optional.of(NOW)).isLockedAt(NOW));
     }
@@ -40,7 +44,8 @@ public class UserCredentialsTest {
         StoredPassword password = new StoredPassword(new byte[StoredPassword.HASH_LENGTH],
                 new byte[StoredPassword.SALT_LENGTH], ITERATIONS);
 
-        return new UserCredentials(USER_ID, Username.of(InMemoryCredentialStore.AUTHORIZER), Role.AUTHORIZER, password,
-                0, lockedUntil, true, Optional.empty());
+        return new UserCredentials(InMemoryCredentialStore.AUTHORIZER_ID,
+                Username.of(InMemoryCredentialStore.AUTHORIZER), Role.AUTHORIZER, password, 0, lockedUntil, true,
+                Optional.empty());
     }
 }
