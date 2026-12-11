@@ -13,13 +13,17 @@ public final class IntegrityReport {
     private final boolean chainConsistent;
     private final Optional<Long> brokenEntryId;
     private final List<AuditedOrder> orders;
+    private final boolean chainRecorded;
+    private final long recordedOrders;
 
     public IntegrityReport(String chainStatus, boolean chainConsistent, Optional<Long> brokenEntryId,
-                           List<AuditedOrder> orders) {
+                           List<AuditedOrder> orders, boolean chainRecorded, long recordedOrders) {
         this.chainStatus = chainStatus;
         this.chainConsistent = chainConsistent;
         this.brokenEntryId = brokenEntryId;
         this.orders = Collections.unmodifiableList(orders);
+        this.chainRecorded = chainRecorded;
+        this.recordedOrders = recordedOrders;
     }
 
     public String getChainStatus() {
@@ -43,6 +47,10 @@ public final class IntegrityReport {
     }
 
     public boolean isCompromised() {
-        return !INTACT_STATUS.equals(chainStatus) || countCorruptOrders() > 0;
+        return !INTACT_STATUS.equals(chainStatus) || !chainConsistent || countCorruptOrders() > 0;
+    }
+
+    public boolean isFullyRecorded() {
+        return chainRecorded && recordedOrders >= countCorruptOrders();
     }
 }
