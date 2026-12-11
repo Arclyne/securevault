@@ -27,6 +27,7 @@ public final class ClientConnectionHandler implements Runnable {
     private final int maxLineBytes;
     private final int requestTimeoutMillis;
     private final int connectionLifetimeMillis;
+    private final String sourceIp;
 
     public ClientConnectionHandler(Socket socket, RequestHandler requestHandler, int maxLineBytes,
                                    int requestTimeoutMillis, int connectionLifetimeMillis) {
@@ -35,6 +36,7 @@ public final class ClientConnectionHandler implements Runnable {
         this.maxLineBytes = maxLineBytes;
         this.requestTimeoutMillis = requestTimeoutMillis;
         this.connectionLifetimeMillis = connectionLifetimeMillis;
+        this.sourceIp = socket.getInetAddress().getHostAddress();
     }
 
     @Override
@@ -63,7 +65,7 @@ public final class ClientConnectionHandler implements Runnable {
                 connectionKept = answerNextRequest(reader, output);
             }
         } catch (InvalidFrameException e) {
-            writeLine(output, requestHandler.rejectInvalidFrame(e.getMessage()).getResponseLine());
+            writeLine(output, requestHandler.rejectInvalidFrame(e.getMessage(), sourceIp).getResponseLine());
         }
     }
 
@@ -71,7 +73,7 @@ public final class ClientConnectionHandler implements Runnable {
         Optional<String> requestLine = reader.readLine();
         boolean connectionKept = false;
         if (requestLine.isPresent()) {
-            RequestOutcome outcome = requestHandler.handle(requestLine.get());
+            RequestOutcome outcome = requestHandler.handle(requestLine.get(), sourceIp);
             writeLine(output, outcome.getResponseLine());
             connectionKept = outcome.isConnectionKept();
         }

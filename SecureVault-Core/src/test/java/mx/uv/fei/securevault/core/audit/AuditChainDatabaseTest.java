@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterEach;
@@ -182,6 +183,25 @@ public class AuditChainDatabaseTest {
         Optional<String> result = repository.findLatestRecord().map(record -> record.getEntry().getResult());
 
         assertEquals(Optional.of(AuditResult.FAILURE.getDatabaseValue()), result);
+    }
+
+    @Test
+    public void requestRejected_AnchorNotInChain_ThrowsAuditFailureException() throws Exception {
+        anchor.saveLatestHash(FOREIGN_HASH);
+        AuditLog auditLog = auditLog();
+
+        assertThrows(AuditFailureException.class,
+                () -> auditLog.requestRejected(TestAuditEntries.SOURCE_IP, ErrorCategory.INTEGRITY, TRACE_ID));
+    }
+
+    @Test
+    public void inspect_AnyChain_MatchesVerifierOverWholeTable() throws Exception {
+        chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
+        AuditVerification expected = verifier.verify(repository.findAll(), anchor.readLatestHash());
+
+        AuditVerification actual = new AuditChainInspector(repository, verifier, anchor).inspect();
+
+        assertEquals(expected.getStatus(), actual.getStatus());
     }
 
     private AuditLog auditLog() {

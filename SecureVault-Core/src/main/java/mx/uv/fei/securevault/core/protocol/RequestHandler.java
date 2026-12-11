@@ -8,6 +8,8 @@ import org.slf4j.LoggerFactory;
 public final class RequestHandler {
 
     private static final Logger log = LoggerFactory.getLogger(RequestHandler.class);
+    private static final String REJECTION_LOG = "[{}] {} ({})";
+    private static final String AUDIT_FAILURE_LOG = "[{}] Rejection could not be audited, closing connection";
 
     private final EnvelopeParser envelopeParser = new EnvelopeParser();
     private final ActionParser actionParser = new ActionParser();
@@ -16,28 +18,33 @@ public final class RequestHandler {
     private final ReplayGuard replayGuard;
     private final RequestDispatcher requestDispatcher;
     private final TraceIdGenerator traceIdGenerator;
+    private final AuditTrail auditTrail;
 
     public RequestHandler(ProxyAuthenticator proxyAuthenticator, ReplayGuard replayGuard,
-                          RequestDispatcher requestDispatcher, TraceIdGenerator traceIdGenerator) {
+                          RequestDispatcher requestDispatcher, TraceIdGenerator traceIdGenerator,
+                          AuditTrail auditTrail) {
         this.proxyAuthenticator = proxyAuthenticator;
         this.replayGuard = replayGuard;
         this.requestDispatcher = requestDispatcher;
         this.traceIdGenerator = traceIdGenerator;
+        this.auditTrail = auditTrail;
     }
 
-    public RequestOutcome handle(String requestLine) {
+    public RequestOutcome handle(String requestLine, String sourceIp) {
         RequestOutcome outcome;
         try {
             outcome = RequestOutcome.keepConnection(process(requestLine));
         } catch (RequestRejectedException e) {
-            outcome = reject(e);
+            outcome = reject(e.getCategory(), e.getMessage(), sourceIp);
         }
 
         return outcome;
     }
 
-    public RequestOutcome rejectInvalidFrame(String detail) {
-        return RequestOutcome.closeConnection(buildRejection(ErrorCategory.INVALID_INPUT, detail));
+    public RequestOutcome rejectInvalidFrame(String detail, String sourceIp) {
+        RequestOutcome outcome = reject(ErrorCategory.INVALID_INPUT, detail, sourceIp);
+
+        return RequestOutcome.closeConnection(outcome.getResponseLine());
     }
 
     private String process(String requestLine) throws RequestRejectedException {
@@ -49,20 +56,27 @@ public final class RequestHandler {
         return responseFactory.success(requestDispatcher.dispatch(actionRequest));
     }
 
-    private RequestOutcome reject(RequestRejectedException rejection) {
-        String responseLine = buildRejection(rejection.getCategory(), rejection.getMessage());
-        RequestOutcome outcome = RequestOutcome.keepConnection(responseLine);
-        if (rejection.getCategory() == ErrorCategory.INTEGRITY) {
-            outcome = RequestOutcome.closeConnection(responseLine);
+    private RequestOutcome reject(ErrorCategory category, String detail, String sourceIp) {
+        String traceId = traceIdGenerator.next();
+        log.warn(REJECTION_LOG, traceId, detail, category);
+        RequestOutcome outcome;
+        try {
+            auditTrail.requestRejected(sourceIp, category, traceId);
+            outcome = outcomeFor(category, responseFactory.error(category, traceId));
+        } catch (AuditFailureException e) {
+            log.error(AUDIT_FAILURE_LOG, traceId, e);
+            outcome = RequestOutcome.closeConnection(responseFactory.error(ErrorCategory.INTERNAL, traceId));
         }
 
         return outcome;
     }
 
-    private String buildRejection(ErrorCategory category, String detail) {
-        String traceId = traceIdGenerator.next();
-        log.warn("[{}] {} ({})", traceId, detail, category);
+    private RequestOutcome outcomeFor(ErrorCategory category, String responseLine) {
+        RequestOutcome outcome = RequestOutcome.keepConnection(responseLine);
+        if (category == ErrorCategory.INTEGRITY) {
+            outcome = RequestOutcome.closeConnection(responseLine);
+        }
 
-        return responseFactory.error(category, traceId);
+        return outcome;
     }
 }
