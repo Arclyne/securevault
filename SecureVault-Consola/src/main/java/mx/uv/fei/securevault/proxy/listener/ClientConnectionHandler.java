@@ -20,6 +20,7 @@ final class ClientConnectionHandler implements Runnable {
     private static final String TIMEOUT_LOG = "Time limit reached, connection closed: {}";
     private static final String CONNECTION_ERROR_LOG = "Connection from {} ended with an error: {}";
     private static final String REJECTED_LOG = "Request from {} rejected: {}";
+    private static final String RATE_LIMITED_LOG = "Request from {} exceeded the rate limit";
 
     private final Socket socket;
     private final String clientIp;
@@ -95,7 +96,7 @@ final class ClientConnectionHandler implements Runnable {
         if (limits.getRateLimiter().tryAcquire(clientIp)) {
             reply = requestHandler.handle(requestLine, clientIp);
         } else {
-            log.warn(REJECTED_LOG, clientIp, ListenerRejection.RATE_LIMITED);
+            log.warn(RATE_LIMITED_LOG, clientIp);
             reply = HandlerReply.closeAfter(requestHandler.reject(ListenerRejection.RATE_LIMITED));
         }
 
