@@ -5,8 +5,8 @@ public final class TestPasswords {
 
     public static final String OPERATOR_USERNAME = "operador1";
     public static final String OPERATOR_PASSWORD = "Operador1#2026";
-    private static final String OPERATOR_HASH = "21151775D985810BA597A8804BDA5E56859F9B23959298D96618174A4D61AD5E";
-    private static final String OPERATOR_SALT = "DD3ABE84C28EF3755A137A40C4085EA4";
+    public static final String OPERATOR_HASH = "21151775D985810BA597A8804BDA5E56859F9B23959298D96618174A4D61AD5E";
+    public static final String OPERATOR_SALT = "DD3ABE84C28EF3755A137A40C4085EA4";
     private static final int HEX_RADIX = 16;
     private static final int HEX_DIGITS_PER_BYTE = 2;
 

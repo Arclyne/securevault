@@ -52,12 +52,12 @@ public class PasswordTest {
     }
 
     @Test
-    public void close_AnyPassword_WipesCharacters() {
+    public void copyCharacters_AfterClose_ThrowsIllegalStateException() {
         Password password = Password.of(DEMO_PASSWORD);
 
         password.close();
 
-        assertArrayEquals(new char[DEMO_PASSWORD.length], password.copyCharacters());
+        assertThrows(IllegalStateException.class, password::copyCharacters);
     }
 
     @Test

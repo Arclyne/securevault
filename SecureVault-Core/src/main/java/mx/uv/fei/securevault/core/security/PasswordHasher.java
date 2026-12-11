@@ -19,11 +19,17 @@ public final class PasswordHasher {
     public static final long DEFAULT_PERMIT_WAIT_MILLIS = 3000L;
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
     private static final int HASH_BITS = 256;
+    private static final boolean FAIR_ORDER = true;
+    private static final String INVALID_CONCURRENCY_MESSAGE = "At least one concurrent password hash is required";
 
     private final Semaphore permits;
     private final long permitWaitMillis;
 
-    public PasswordHasher(Semaphore permits, long permitWaitMillis) {
+    public PasswordHasher(int maxConcurrentHashes, long permitWaitMillis) {
+        this(createPermits(maxConcurrentHashes), permitWaitMillis);
+    }
+
+    PasswordHasher(Semaphore permits, long permitWaitMillis) {
         this.permits = permits;
         this.permitWaitMillis = permitWaitMillis;
     }
@@ -41,6 +47,14 @@ public final class PasswordHasher {
         return check;
     }
 
+    private static Semaphore createPermits(int maxConcurrentHashes) {
+        if (maxConcurrentHashes < 1) {
+            throw new IllegalArgumentException(INVALID_CONCURRENCY_MESSAGE);
+        }
+
+        return new Semaphore(maxConcurrentHashes, FAIR_ORDER);
+    }
+
     private boolean acquirePermit() {
         boolean acquired = false;
         try {
@@ -54,13 +68,17 @@ public final class PasswordHasher {
 
     private PasswordCheck compare(Password password, StoredPassword storedPassword) throws GeneralSecurityException {
         byte[] expectedHash = storedPassword.copyHash();
-        byte[] actualHash = derive(password, storedPassword);
+        byte[] actualHash = new byte[0];
         PasswordCheck check = PasswordCheck.MISMATCH;
-        if (MessageDigest.isEqual(expectedHash, actualHash)) {
-            check = PasswordCheck.MATCH;
+        try {
+            actualHash = derive(password, storedPassword);
+            if (MessageDigest.isEqual(expectedHash, actualHash)) {
+                check = PasswordCheck.MATCH;
+            }
+        } finally {
+            Secret.wipe(expectedHash);
+            Secret.wipe(actualHash);
         }
-        Secret.wipe(expectedHash);
-        Secret.wipe(actualHash);
 
         return check;
     }

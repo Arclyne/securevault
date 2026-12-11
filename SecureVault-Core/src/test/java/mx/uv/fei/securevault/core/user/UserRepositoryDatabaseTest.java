@@ -7,12 +7,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Calendar;
 import java.util.Optional;
 import java.util.TimeZone;
-import java.util.concurrent.Semaphore;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
@@ -23,6 +20,7 @@ import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import mx.uv.fei.securevault.core.security.PasswordCheck;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
+import mx.uv.fei.securevault.core.security.StoredPassword;
 import mx.uv.fei.securevault.core.security.TestPasswords;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,11 +34,11 @@ public class UserRepositoryDatabaseTest {
     private static final String UNUSED_KEYSTORE_PASSWORD = "not-used-in-database-tests";
     private static final String LOCKED_USERNAME = "operador2";
     private static final String UNKNOWN_USERNAME = "nadie.registrado";
-    private static final String SQL_SET_LOCKED_UNTIL = "UPDATE usuarios SET bloqueado_hasta = ? WHERE usuario = ?";
-    private static final int LOCKED_UNTIL_PARAMETER = 1;
-    private static final int USERNAME_PARAMETER = 2;
+    private static final String SQL_LOCK_AT_FIXED_UTC_TIME =
+            "UPDATE usuarios SET bloqueado_hasta = '2026-12-11 17:30:00' WHERE usuario = ?";
+    private static final String SQL_UNLOCK = "UPDATE usuarios SET bloqueado_hasta = NULL WHERE usuario = ?";
+    private static final int USERNAME_PARAMETER = 1;
     private static final Instant LOCKED_UNTIL = Instant.parse("2026-12-11T17:30:00Z");
-    private static final String UTC_ZONE = "UTC";
     private static final String NON_UTC_ZONE = "America/Mexico_City";
 
     private final TimeZone originalZone = TimeZone.getDefault();
@@ -61,7 +59,7 @@ public class UserRepositoryDatabaseTest {
     public void restore() throws Exception {
         TimeZone.setDefault(originalZone);
         if (config != null) {
-            setLockedUntil(Optional.empty());
+            runOnLockedUser(SQL_UNLOCK);
             config.clearSecrets();
         }
     }
@@ -82,21 +80,21 @@ public class UserRepositoryDatabaseTest {
     }
 
     @Test
-    public void findCredentials_SeededOperator_MatchesDemoPassword() throws Exception {
-        UserCredentials credentials = repository.findCredentials(Username.of(TestPasswords.OPERATOR_USERNAME)).get();
-        PasswordHasher hasher = new PasswordHasher(new Semaphore(PasswordHasher.DEFAULT_MAX_CONCURRENT_HASHES),
+    public void findCredentials_SeededOperator_ReadsHashOfDemoPassword() throws Exception {
+        StoredPassword storedPassword = repository.findCredentials(Username.of(TestPasswords.OPERATOR_USERNAME))
+                .map(UserCredentials::getStoredPassword).orElseThrow(IllegalStateException::new);
+        PasswordHasher hasher = new PasswordHasher(PasswordHasher.DEFAULT_MAX_CONCURRENT_HASHES,
                 PasswordHasher.DEFAULT_PERMIT_WAIT_MILLIS);
 
         PasswordCheck check = hasher.verify(Password.of(TestPasswords.OPERATOR_PASSWORD.toCharArray()),
-                credentials.getStoredPassword());
+                storedPassword);
 
         assertEquals(PasswordCheck.MATCH, check);
     }
 
     @Test
     public void findCredentials_LockReadInOtherDefaultZone_ReadsSameInstant() throws Exception {
-        TimeZone.setDefault(TimeZone.getTimeZone(UTC_ZONE));
-        setLockedUntil(Optional.of(LOCKED_UNTIL));
+        runOnLockedUser(SQL_LOCK_AT_FIXED_UTC_TIME);
         TimeZone.setDefault(TimeZone.getTimeZone(NON_UTC_ZONE));
 
         Optional<Instant> lockedUntil = repository.findCredentials(Username.of(LOCKED_USERNAME))
@@ -105,11 +103,9 @@ public class UserRepositoryDatabaseTest {
         assertEquals(Optional.of(LOCKED_UNTIL), lockedUntil);
     }
 
-    private void setLockedUntil(Optional<Instant> lockedUntil) throws SQLException {
-        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone(UTC_ZONE));
+    private void runOnLockedUser(String sql) throws SQLException {
         try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_SET_LOCKED_UNTIL)) {
-            statement.setTimestamp(LOCKED_UNTIL_PARAMETER, lockedUntil.map(Timestamp::from).orElse(null), utc);
+             PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(USERNAME_PARAMETER, LOCKED_USERNAME);
             statement.executeUpdate();
         }

@@ -20,14 +20,13 @@ import mx.uv.fei.securevault.core.security.StoredPassword;
 public final class UserRepository {
 
     private static final String SQL_FIND_CREDENTIALS_BY_USERNAME =
-            "SELECT u.id, u.usuario, r.nombre, u.password_hash, u.password_sal, u.password_iteraciones, "
+            "SELECT u.id, r.nombre, u.password_hash, u.password_sal, u.password_iteraciones, "
                     + "u.intentos_fallidos, u.bloqueado_hasta, u.activo "
                     + "FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.usuario = ?";
     private static final String UTC_ZONE = "UTC";
     private static final String UNKNOWN_ROLE_MESSAGE = "Unknown role in the users table";
     private static final int USERNAME_PARAMETER = 1;
     private static final String ID_COLUMN = "id";
-    private static final String USERNAME_COLUMN = "usuario";
     private static final String ROLE_COLUMN = "nombre";
     private static final String HASH_COLUMN = "password_hash";
     private static final String SALT_COLUMN = "password_sal";
@@ -49,7 +48,7 @@ public final class UserRepository {
             statement.setString(USERNAME_PARAMETER, username.getValue());
             try (ResultSet rows = statement.executeQuery()) {
                 if (rows.next()) {
-                    credentials = Optional.of(readCredentials(rows));
+                    credentials = Optional.of(readCredentials(rows, username));
                 }
             }
         }
@@ -57,13 +56,12 @@ public final class UserRepository {
         return credentials;
     }
 
-    private UserCredentials readCredentials(ResultSet row) throws SQLException {
+    private UserCredentials readCredentials(ResultSet row, Username username) throws SQLException {
         StoredPassword storedPassword = new StoredPassword(row.getBytes(HASH_COLUMN), row.getBytes(SALT_COLUMN),
                 row.getInt(ITERATIONS_COLUMN));
 
-        return new UserCredentials(row.getLong(ID_COLUMN), Username.of(row.getString(USERNAME_COLUMN)),
-                readRole(row), storedPassword, row.getInt(FAILED_ATTEMPTS_COLUMN), readLockedUntil(row),
-                row.getBoolean(ACTIVE_COLUMN));
+        return new UserCredentials(row.getLong(ID_COLUMN), username, readRole(row), storedPassword,
+                row.getInt(FAILED_ATTEMPTS_COLUMN), readLockedUntil(row), row.getBoolean(ACTIVE_COLUMN));
     }
 
     private Role readRole(ResultSet row) throws SQLException {

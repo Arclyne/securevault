@@ -11,8 +11,10 @@ public final class Password implements AutoCloseable {
     public static final int MAX_LENGTH = 128;
     private static final String INVALID_PASSWORD_MESSAGE = "Invalid password length";
     private static final String MASK = "[PROTECTED]";
+    private static final String CLOSED_PASSWORD_MESSAGE = "Password was already wiped";
 
     private final char[] characters;
+    private boolean closed;
 
     private Password(char[] characters) {
         this.characters = characters;
@@ -27,12 +29,17 @@ public final class Password implements AutoCloseable {
     }
 
     public char[] copyCharacters() {
+        if (closed) {
+            throw new IllegalStateException(CLOSED_PASSWORD_MESSAGE);
+        }
+
         return Arrays.copyOf(characters, characters.length);
     }
 
     @Override
     public void close() {
         Secret.wipe(characters);
+        closed = true;
     }
 
     @Override
