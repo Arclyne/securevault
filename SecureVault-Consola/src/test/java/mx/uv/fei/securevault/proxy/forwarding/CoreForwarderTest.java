@@ -24,6 +24,7 @@ import javax.net.ssl.SSLException;
 
 import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.proxy.security.Secret;
+import mx.uv.fei.securevault.proxy.testing.TestKeystore;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

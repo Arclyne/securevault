@@ -23,6 +23,7 @@ public final class ProxyConfigLoader {
 
     public static final String PROXY_KEY_VARIABLE = "SV_PROXY_PSK";
     public static final String TRUST_STORE_PASSWORD_VARIABLE = "SV_PROXY_TRUSTSTORE_PASSWORD";
+    public static final String KEYSTORE_PASSWORD_VARIABLE = "SV_PROXY_KEYSTORE_PASSWORD";
     public static final String CORE_HOST_KEY = "core.host";
     public static final String CORE_PORT_KEY = "core.port";
     public static final String CORE_TRUST_STORE_KEY = "core.truststore";
@@ -31,6 +32,14 @@ public final class ProxyConfigLoader {
     public static final String CORE_MAX_ENVELOPE_BYTES_KEY = "core.max.envelope.bytes";
     public static final String CORE_MAX_RESPONSE_BYTES_KEY = "core.max.response.bytes";
     public static final String ACCESS_KEY_ID_KEY = "proxy.access.key.id";
+    public static final String PROXY_KEYSTORE_KEY = "proxy.keystore";
+    public static final String PROXY_KEY_ALIAS_KEY = "proxy.key.alias";
+    public static final String CLIENT_MAX_CLOCK_SKEW_KEY = "client.max.clock.skew.seconds";
+    public static final String CLIENT_NONCE_CAPACITY_KEY = "client.nonce.capacity";
+    public static final int DEFAULT_MAX_CLOCK_SKEW_SECONDS = 120;
+    public static final int MAXIMUM_MAX_CLOCK_SKEW_SECONDS = 300;
+    public static final int DEFAULT_NONCE_CAPACITY = 10000;
+    public static final int MAXIMUM_NONCE_CAPACITY = 1000000;
     public static final int MINIMUM_HMAC_KEY_BYTES = 32;
     public static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
     public static final int DEFAULT_MAX_FRAME_BYTES = 3 * BYTES_PER_MEBIBYTE;
@@ -72,9 +81,23 @@ public final class ProxyConfigLoader {
         String accessKeyId = readAccessKeyId(properties);
         Secret trustStorePassword = readSecret(environment, TRUST_STORE_PASSWORD_VARIABLE);
         SecretKey proxyKey = readHmacKey(environment, PROXY_KEY_VARIABLE);
+        ClientChannelConfig clientChannel = readClientChannel(properties, environment);
 
         return new ProxyConfig(coreHost, corePort, trustStorePath, trustStorePassword, connectTimeoutMillis,
-                responseTimeoutMillis, maxEnvelopeBytes, maxResponseBytes, accessKeyId, proxyKey);
+                responseTimeoutMillis, maxEnvelopeBytes, maxResponseBytes, accessKeyId, proxyKey, clientChannel);
+    }
+
+    private static ClientChannelConfig readClientChannel(Properties properties, Function<String, String> environment)
+            throws ConfigException {
+        String keystorePath = readRequired(properties, PROXY_KEYSTORE_KEY);
+        String keyAlias = readRequired(properties, PROXY_KEY_ALIAS_KEY);
+        int maxClockSkewSeconds = readOptionalInRange(properties, CLIENT_MAX_CLOCK_SKEW_KEY,
+                new IntRange(1, MAXIMUM_MAX_CLOCK_SKEW_SECONDS, DEFAULT_MAX_CLOCK_SKEW_SECONDS));
+        int nonceCapacity = readOptionalInRange(properties, CLIENT_NONCE_CAPACITY_KEY,
+                new IntRange(1, MAXIMUM_NONCE_CAPACITY, DEFAULT_NONCE_CAPACITY));
+        Secret keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
+
+        return new ClientChannelConfig(keystorePath, keyAlias, keystorePassword, maxClockSkewSeconds, nonceCapacity);
     }
 
     private static Properties readProperties(Path path) throws ConfigException {

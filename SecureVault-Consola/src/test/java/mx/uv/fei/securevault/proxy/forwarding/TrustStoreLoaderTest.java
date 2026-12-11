@@ -14,6 +14,7 @@ import java.security.KeyStore;
 import java.security.KeyStoreException;
 
 import mx.uv.fei.securevault.proxy.security.Secret;
+import mx.uv.fei.securevault.proxy.testing.TestKeystore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

@@ -18,10 +18,12 @@ public final class ProxyConfig {
     private final int maxResponseBytes;
     private final String accessKeyId;
     private final SecretKey proxyKey;
+    private final ClientChannelConfig clientChannel;
 
     public ProxyConfig(String coreHost, int corePort, String trustStorePath, Secret trustStorePassword,
                        int connectTimeoutMillis, int responseTimeoutMillis, int maxEnvelopeBytes,
-                       int maxResponseBytes, String accessKeyId, SecretKey proxyKey) {
+                       int maxResponseBytes, String accessKeyId, SecretKey proxyKey,
+                       ClientChannelConfig clientChannel) {
         this.coreHost = coreHost;
         this.corePort = corePort;
         this.trustStorePath = trustStorePath;
@@ -32,6 +34,7 @@ public final class ProxyConfig {
         this.maxResponseBytes = maxResponseBytes;
         this.accessKeyId = accessKeyId;
         this.proxyKey = proxyKey;
+        this.clientChannel = clientChannel;
     }
 
     public String getCoreHost() {
@@ -72,5 +75,9 @@ public final class ProxyConfig {
 
     public SecretKey getProxyKey() {
         return proxyKey;
+    }
+
+    public ClientChannelConfig getClientChannel() {
+        return clientChannel;
     }
 }

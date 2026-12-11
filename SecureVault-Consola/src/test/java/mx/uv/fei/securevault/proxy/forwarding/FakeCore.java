@@ -17,6 +17,8 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 
+import mx.uv.fei.securevault.proxy.testing.TestKeystore;
+
 
 final class FakeCore implements AutoCloseable {
 
