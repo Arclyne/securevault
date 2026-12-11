@@ -227,7 +227,7 @@ Qué entrada deja cada rechazo:
 | La orden no pasa la revisión de integridad (antes o dentro de la transacción) | `ORDEN_ALTERADA` con el tipo de alteración |
 | Token inválido, revocado o de una cuenta que cambió | `SESION_RECHAZADA` |
 | El rol no es AUTORIZADOR | `PERMISO_DENEGADO` |
-| Un campo falta o no cumple su formato | `SOLICITUD_RECHAZADA` (como en `CREATE_ORDER`) |
+| Un campo falta o no cumple su formato | `PETICION_RECHAZADA` (como en `CREATE_ORDER`) |
 
 Si la revocación del token falla después de un bloqueo, la razón termina en `_SESSION_NOT_REVOKED`.
 
