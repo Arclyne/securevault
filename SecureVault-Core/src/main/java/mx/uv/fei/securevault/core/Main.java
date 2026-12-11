@@ -21,6 +21,10 @@ public final class Main {
     private static final int EXIT_INVALID_CONFIG = 1;
     private static final int EXIT_DATABASE_UNAVAILABLE = 2;
     private static final int EXIT_TLS_UNAVAILABLE = 3;
+    private static final String INVALID_CONFIG_LOG = "Invalid configuration: {}";
+    private static final String DATABASE_UNAVAILABLE_LOG = "Could not connect to MySQL (SQLState {}): {}";
+    private static final String TLS_UNAVAILABLE_LOG = "Could not start TLS: {}";
+    private static final String DATABASE_READY_LOG = "MySQL connection OK";
 
     private Main() {
     }
@@ -32,20 +36,20 @@ public final class Main {
             checkDatabase(config);
             startServer(config);
         } catch (ConfigException e) {
-            log.error("Configuración inválida: {}", e.getMessage());
+            log.error(INVALID_CONFIG_LOG, e.getMessage());
             System.exit(EXIT_INVALID_CONFIG);
         } catch (SQLException e) {
-            log.error("No se pudo conectar a MySQL (SQLState {}): {}", e.getSQLState(), e.getMessage());
+            log.error(DATABASE_UNAVAILABLE_LOG, e.getSQLState(), e.getMessage());
             System.exit(EXIT_DATABASE_UNAVAILABLE);
         } catch (TlsSetupException e) {
-            log.error("No se pudo iniciar TLS: {}", e.getMessage());
+            log.error(TLS_UNAVAILABLE_LOG, e.getMessage());
             System.exit(EXIT_TLS_UNAVAILABLE);
         }
     }
 
     private static void checkDatabase(AppConfig config) throws SQLException {
         try (Connection connection = new DatabaseConnectionFactory(config).open()) {
-            log.info("Conexión a MySQL correcta");
+            log.info(DATABASE_READY_LOG);
         }
     }
 

@@ -33,6 +33,8 @@ public class AppConfigLoaderTest {
     private static final String VALID_CONNECTION_LIFETIME = "120";
     private static final int EXPECTED_CONNECTION_LIFETIME_MILLIS = 120000;
     private static final int DEFAULT_CONNECTION_LIFETIME_MILLIS = 600000;
+    private static final String VALID_CLOCK_SKEW = "45";
+    private static final String NEGATIVE_CLOCK_SKEW = "-5";
     private static final String VALID_URL = "jdbc:mysql://127.0.0.1:3306/securevault?sslMode=REQUIRED";
     private static final String NON_MYSQL_URL = "jdbc:postgresql://127.0.0.1/securevault";
     private static final String VALID_USER = "securevault_app";
@@ -206,6 +208,50 @@ public class AppConfigLoaderTest {
     }
 
     @Test
+    public void load_ValidFile_ReadsProxyMaxClockSkew() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(Integer.parseInt(VALID_CLOCK_SKEW), config.getProxyMaxClockSkewSeconds());
+    }
+
+    @Test
+    public void load_MissingClockSkew_UsesDefaultClockSkew() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS, config.getProxyMaxClockSkewSeconds());
+    }
+
+    @Test
+    public void load_ZeroClockSkew_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY, ZERO);
+    }
+
+    @Test
+    public void load_NegativeClockSkew_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY, NEGATIVE_CLOCK_SKEW);
+    }
+
+    @Test
+    public void load_ClockSkewAboveMaximum_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY,
+                String.valueOf(AppConfigLoader.MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS + 1));
+    }
+
+    @Test
+    public void load_ClockSkewAtMaximum_ReadsClockSkew() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.put(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY,
+                String.valueOf(AppConfigLoader.MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS));
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS, config.getProxyMaxClockSkewSeconds());
+    }
+
+    @Test
     public void load_MissingProxyAccessKeyId_ThrowsConfigException() throws Exception {
         assertInvalidWithout(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY);
     }
@@ -332,6 +378,7 @@ public class AppConfigLoaderTest {
         properties.put(AppConfigLoader.DB_URL_KEY, VALID_URL);
         properties.put(AppConfigLoader.DB_USER_KEY, VALID_USER);
         properties.put(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY, VALID_ACCESS_KEY_ID);
+        properties.put(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY, VALID_CLOCK_SKEW);
 
         return properties;
     }

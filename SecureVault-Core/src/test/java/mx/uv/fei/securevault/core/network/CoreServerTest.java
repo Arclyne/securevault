@@ -14,8 +14,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
-import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
+import mx.uv.fei.securevault.core.protocol.PingHandler;
 import mx.uv.fei.securevault.core.protocol.ResponseFactory;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterAll;
@@ -60,7 +60,7 @@ public class CoreServerTest {
         String responseLine = exchange(TestProxySigner.lineFor(TestProxySigner.PING_BODY));
 
         JsonObject response = JsonParser.parseString(responseLine).getAsJsonObject();
-        assertEquals(RequestHandler.PONG_MESSAGE, response.get(ResponseFactory.MESSAGE_FIELD).getAsString());
+        assertEquals(PingHandler.PONG_MESSAGE, response.getAsJsonObject(ResponseFactory.DATA_FIELD).get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
 
     @Test

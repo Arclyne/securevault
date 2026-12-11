@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit;
 
 public final class DeadlineInputStream extends FilterInputStream {
 
+    private static final String REQUEST_TIMEOUT_MESSAGE = "Request time limit exceeded";
+
     private final Socket socket;
     private final long requestTimeoutNanos;
     private final long connectionDeadlineNanos;
@@ -49,7 +51,7 @@ public final class DeadlineInputStream extends FilterInputStream {
     private void applyRemainingTime() throws IOException {
         long remainingMillis = TimeUnit.NANOSECONDS.toMillis(requestDeadlineNanos - System.nanoTime());
         if (remainingMillis < 1) {
-            throw new SocketTimeoutException("Se agotó el tiempo de la solicitud");
+            throw new SocketTimeoutException(REQUEST_TIMEOUT_MESSAGE);
         }
         socket.setSoTimeout((int) remainingMillis);
     }

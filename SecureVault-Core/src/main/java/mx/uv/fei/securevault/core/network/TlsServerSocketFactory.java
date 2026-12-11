@@ -29,6 +29,11 @@ public final class TlsServerSocketFactory {
     private static final String CONTEXT_PROTOCOL = "TLS";
     private static final int ACCEPT_BACKLOG = 50;
     private static final List<String> ALLOWED_PROTOCOLS = Arrays.asList(TLS_1_3, TLS_1_2);
+    private static final String PORT_UNAVAILABLE_MESSAGE = "Could not open port ";
+    private static final String HOST_PORT_SEPARATOR = ":";
+    private static final String MISSING_KEYSTORE_MESSAGE = "Keystore not found: ";
+    private static final String UNREADABLE_KEYSTORE_MESSAGE = "Could not load keystore ";
+    private static final String NO_TLS_MESSAGE = "The JVM supports neither TLS 1.2 nor TLS 1.3";
 
     private TlsServerSocketFactory() {
     }
@@ -41,7 +46,8 @@ public final class TlsServerSocketFactory {
             serverSocket = (SSLServerSocket) context.getServerSocketFactory()
                     .createServerSocket(config.getServerPort(), ACCEPT_BACKLOG, address);
         } catch (IOException e) {
-            throw new TlsSetupException("No se pudo abrir el puerto " + config.getServerHost() + ":" + config.getServerPort(), e);
+            throw new TlsSetupException(PORT_UNAVAILABLE_MESSAGE + config.getServerHost() + HOST_PORT_SEPARATOR
+                    + config.getServerPort(), e);
         }
         serverSocket.setEnabledProtocols(selectProtocols(serverSocket.getSupportedProtocols()));
 
@@ -51,7 +57,7 @@ public final class TlsServerSocketFactory {
     private static SSLContext createContext(AppConfig config) throws TlsSetupException {
         Path keystorePath = Paths.get(config.getKeystorePath());
         if (!Files.isRegularFile(keystorePath)) {
-            throw new TlsSetupException("No existe el keystore: " + keystorePath.toAbsolutePath());
+            throw new TlsSetupException(MISSING_KEYSTORE_MESSAGE + keystorePath.toAbsolutePath());
         }
         char[] password = config.getKeystorePassword().copyValue();
         SSLContext context;
@@ -63,7 +69,7 @@ public final class TlsServerSocketFactory {
             context = SSLContext.getInstance(CONTEXT_PROTOCOL);
             context.init(keyManagerFactory.getKeyManagers(), null, null);
         } catch (IOException | GeneralSecurityException e) {
-            throw new TlsSetupException("No se pudo cargar el keystore " + keystorePath.toAbsolutePath(), e);
+            throw new TlsSetupException(UNREADABLE_KEYSTORE_MESSAGE + keystorePath.toAbsolutePath(), e);
         } finally {
             Secret.wipe(password);
         }
@@ -75,7 +81,7 @@ public final class TlsServerSocketFactory {
         List<String> enabledProtocols = new ArrayList<>(Arrays.asList(supportedProtocols));
         enabledProtocols.retainAll(ALLOWED_PROTOCOLS);
         if (enabledProtocols.isEmpty()) {
-            throw new TlsSetupException("La JVM no soporta TLS 1.2 ni TLS 1.3");
+            throw new TlsSetupException(NO_TLS_MESSAGE);
         }
 
         return enabledProtocols.toArray(new String[0]);

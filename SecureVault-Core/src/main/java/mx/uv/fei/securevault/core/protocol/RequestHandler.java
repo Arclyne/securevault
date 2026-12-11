@@ -7,17 +7,21 @@ import org.slf4j.LoggerFactory;
 
 public final class RequestHandler {
 
-    public static final String PONG_MESSAGE = "PONG";
     private static final Logger log = LoggerFactory.getLogger(RequestHandler.class);
 
     private final EnvelopeParser envelopeParser = new EnvelopeParser();
     private final ActionParser actionParser = new ActionParser();
     private final ResponseFactory responseFactory = new ResponseFactory();
     private final ProxyAuthenticator proxyAuthenticator;
+    private final ReplayGuard replayGuard;
+    private final RequestDispatcher requestDispatcher;
     private final TraceIdGenerator traceIdGenerator;
 
-    public RequestHandler(ProxyAuthenticator proxyAuthenticator, TraceIdGenerator traceIdGenerator) {
+    public RequestHandler(ProxyAuthenticator proxyAuthenticator, ReplayGuard replayGuard,
+                          RequestDispatcher requestDispatcher, TraceIdGenerator traceIdGenerator) {
         this.proxyAuthenticator = proxyAuthenticator;
+        this.replayGuard = replayGuard;
+        this.requestDispatcher = requestDispatcher;
         this.traceIdGenerator = traceIdGenerator;
     }
 
@@ -39,17 +43,10 @@ public final class RequestHandler {
     private String process(String requestLine) throws RequestRejectedException {
         ProxyEnvelope envelope = envelopeParser.parse(requestLine);
         proxyAuthenticator.authenticate(envelope);
-        Action action = actionParser.parse(envelope.getBody());
-        String message;
-        switch (action) {
-            case PING:
-                message = PONG_MESSAGE;
-                break;
-            default:
-                throw new RequestRejectedException(ErrorCategory.INVALID_INPUT, "Acción sin manejador: " + action);
-        }
+        replayGuard.check(envelope);
+        ActionRequest actionRequest = actionParser.parse(envelope.getBody());
 
-        return responseFactory.success(message);
+        return responseFactory.success(requestDispatcher.dispatch(actionRequest));
     }
 
     private RequestOutcome reject(RequestRejectedException rejection) {

@@ -18,6 +18,10 @@ public final class LineReader {
     private static final int END_OF_STREAM = -1;
     private static final int LINE_FEED = '\n';
     private static final int CARRIAGE_RETURN = '\r';
+    private static final String LINE_TOO_LONG_MESSAGE = "Line exceeds ";
+    private static final String BYTES_SUFFIX = " bytes";
+    private static final String TRUNCATED_LINE_MESSAGE = "Connection closed in the middle of a line";
+    private static final String INVALID_UTF8_MESSAGE = "Line is not valid UTF-8";
 
     private final InputStream input;
     private final int maxLineBytes;
@@ -46,14 +50,14 @@ public final class LineReader {
 
     private void appendByte(ByteArrayOutputStream buffer, int currentByte) throws FrameTooLargeException {
         if (buffer.size() >= maxLineBytes) {
-            throw new FrameTooLargeException("La línea supera " + maxLineBytes + " bytes");
+            throw new FrameTooLargeException(LINE_TOO_LONG_MESSAGE + maxLineBytes + BYTES_SUFFIX);
         }
         buffer.write(currentByte);
     }
 
     private void requireLineFeed(int lastByte) throws MalformedFrameException {
         if (lastByte != LINE_FEED) {
-            throw new MalformedFrameException("La conexión se cerró a mitad de una línea");
+            throw new MalformedFrameException(TRUNCATED_LINE_MESSAGE);
         }
     }
 
@@ -75,7 +79,7 @@ public final class LineReader {
         try {
             text = decoder.decode(ByteBuffer.wrap(lineBytes)).toString();
         } catch (CharacterCodingException e) {
-            throw new MalformedFrameException("La línea no es UTF-8 válido", e);
+            throw new MalformedFrameException(INVALID_UTF8_MESSAGE, e);
         }
 
         return text;

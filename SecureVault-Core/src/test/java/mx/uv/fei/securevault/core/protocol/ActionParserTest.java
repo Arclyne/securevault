@@ -19,7 +19,7 @@ public class ActionParserTest {
 
     @Test
     public void parse_PingBody_ReturnsPing() throws Exception {
-        Action action = parser.parse(TestProxySigner.PING_BODY);
+        Action action = parser.parse(TestProxySigner.PING_BODY).getAction();
 
         assertEquals(Action.PING, action);
     }

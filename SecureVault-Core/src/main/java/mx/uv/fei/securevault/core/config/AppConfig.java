@@ -22,11 +22,12 @@ public final class AppConfig {
     private final Secret databasePassword;
     private final AccessKeyId proxyAccessKeyId;
     private final SecretKey proxyKey;
+    private final int proxyMaxClockSkewSeconds;
 
     public AppConfig(String serverHost, int serverPort, String keystorePath, Secret keystorePassword,
                      int threadCount, int maxLineBytes, int requestTimeoutMillis, int connectionLifetimeMillis,
                      String databaseUrl, String databaseUser, Secret databasePassword,
-                     AccessKeyId proxyAccessKeyId, SecretKey proxyKey) {
+                     AccessKeyId proxyAccessKeyId, SecretKey proxyKey, int proxyMaxClockSkewSeconds) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
         this.keystorePath = keystorePath;
@@ -40,6 +41,7 @@ public final class AppConfig {
         this.databasePassword = databasePassword;
         this.proxyAccessKeyId = proxyAccessKeyId;
         this.proxyKey = proxyKey;
+        this.proxyMaxClockSkewSeconds = proxyMaxClockSkewSeconds;
     }
 
     public String getServerHost() {
@@ -92,6 +94,10 @@ public final class AppConfig {
 
     public SecretKey getProxyKey() {
         return proxyKey;
+    }
+
+    public int getProxyMaxClockSkewSeconds() {
+        return proxyMaxClockSkewSeconds;
     }
 
     public void clearSecrets() {
