@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.VBox?>
+
+<VBox xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+      fx:controller="mx.uv.fei.securevault.client.controller.LoginController"
+      spacing="10" prefWidth="380" prefHeight="360">
+    <padding>
+        <Insets top="30" right="30" bottom="30" left="30"/>
+    </padding>
+    <Label text="SecureVault"/>
+    <Label text="Inicia sesión con tu usuario y contraseña"/>
+    <Label text="Usuario"/>
+    <TextField fx:id="usernameTextField" promptText="ejemplo: operador1"/>
+    <Label text="Contraseña"/>
+    <PasswordField fx:id="passwordField"/>
+    <Button fx:id="logInButton" text="Iniciar sesión" defaultButton="true"
+            maxWidth="Infinity" onAction="#logIn"/>
+    <Label fx:id="errorLabel" wrapText="true"/>
+</VBox>

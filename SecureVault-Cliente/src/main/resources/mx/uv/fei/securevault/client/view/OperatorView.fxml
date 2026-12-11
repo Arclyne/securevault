@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextArea?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
+<?import javafx.scene.layout.VBox?>
+
+<BorderPane xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="mx.uv.fei.securevault.client.controller.OperatorController"
+            prefWidth="1050" prefHeight="650">
+    <top>
+        <HBox spacing="10" alignment="CENTER_LEFT">
+            <padding>
+                <Insets top="12" right="20" bottom="12" left="20"/>
+            </padding>
+            <Label text="SecureVault · Operador"/>
+            <Region HBox.hgrow="ALWAYS"/>
+            <Label fx:id="sessionUserLabel"/>
+            <Button fx:id="logOutButton" text="Cerrar sesión" onAction="#logOut"/>
+        </HBox>
+    </top>
+    <left>
+        <VBox spacing="8" prefWidth="380">
+            <padding>
+                <Insets top="10" right="20" bottom="20" left="20"/>
+            </padding>
+            <Label text="Nueva orden"/>
+            <Label text="Monto (MXN)"/>
+            <TextField fx:id="amountTextField" promptText="ejemplo: 15000.00"/>
+            <Label text="Beneficiario"/>
+            <TextField fx:id="beneficiaryTextField" promptText="Nombre completo o razón social"/>
+            <Label text="Descripción"/>
+            <TextArea fx:id="descriptionTextArea" prefRowCount="4" wrapText="true"
+                      promptText="Motivo de la orden"/>
+            <Label text="Documento de respaldo (PDF o imagen)"/>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Button fx:id="selectDocumentButton" text="Elegir archivo"
+                        onAction="#selectSupportingDocument"/>
+                <Label fx:id="documentNameLabel" text="Ningún archivo elegido"/>
+            </HBox>
+            <Label text="Huella SHA-256 del documento"/>
+            <Label fx:id="documentHashLabel" text="—" wrapText="true"/>
+            <HBox spacing="8">
+                <Button fx:id="clearFormButton" text="Limpiar" onAction="#clearOrderForm"/>
+                <Button fx:id="signAndSendOrderButton" text="Firmar y enviar orden"
+                        onAction="#signAndSendOrder"/>
+            </HBox>
+            <Label fx:id="statusLabel" wrapText="true"/>
+        </VBox>
+    </left>
+    <center>
+        <VBox spacing="8">
+            <padding>
+                <Insets top="10" right="20" bottom="20" left="0"/>
+            </padding>
+            <HBox spacing="8" alignment="CENTER_LEFT">
+                <Label text="Mis órdenes"/>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button fx:id="refreshOrdersButton" text="Actualizar" onAction="#refreshOrders"/>
+            </HBox>
+            <TableView fx:id="requesterOrdersTableView" VBox.vgrow="ALWAYS">
+                <placeholder>
+                    <Label text="Aún no has registrado órdenes"/>
+                </placeholder>
+                <columns>
+                    <TableColumn fx:id="folioTableColumn" text="Folio" prefWidth="140"/>
+                    <TableColumn fx:id="amountTableColumn" text="Monto" prefWidth="90"/>
+                    <TableColumn fx:id="beneficiaryTableColumn" text="Beneficiario" prefWidth="140"/>
+                    <TableColumn fx:id="statusTableColumn" text="Estado" prefWidth="90"/>
+                    <TableColumn fx:id="createdAtTableColumn" text="Creada" prefWidth="110"/>
+                    <TableColumn fx:id="decidedAtTableColumn" text="Decidida" prefWidth="110"/>
+                </columns>
+            </TableView>
+        </VBox>
+    </center>
+</BorderPane>
