@@ -21,15 +21,20 @@ public final class FreshnessGuard {
     private final int capacity;
     private final Set<String> seenNonces = new HashSet<>();
     private final PriorityQueue<NonceExpiry> expirations = new PriorityQueue<>();
+    private final long startupSeconds;
+    private long highWaterSeconds;
 
     public FreshnessGuard(Clock clock, int maxSkewSeconds, int capacity) {
         this.clock = clock;
         this.maxSkewSeconds = maxSkewSeconds;
         this.capacity = capacity;
+        this.startupSeconds = clock.millis() / MILLIS_PER_SECOND;
+        this.highWaterSeconds = startupSeconds;
     }
 
     public synchronized FreshnessVerdict check(ChannelMessage message) {
-        long nowSeconds = clock.millis() / MILLIS_PER_SECOND;
+        highWaterSeconds = Math.max(highWaterSeconds, clock.millis() / MILLIS_PER_SECOND);
+        long nowSeconds = highWaterSeconds;
         forgetExpired(nowSeconds);
         FreshnessVerdict verdict = evaluate(message, nowSeconds);
         if (verdict == FreshnessVerdict.FRESH) {
@@ -45,6 +50,8 @@ public final class FreshnessGuard {
             verdict = FreshnessVerdict.MALFORMED_NONCE;
         } else if (isOutsideWindow(message.getTimestamp(), nowSeconds)) {
             verdict = FreshnessVerdict.CLOCK_SKEW;
+        } else if (message.getTimestamp() <= startupSeconds + maxSkewSeconds) {
+            verdict = FreshnessVerdict.SENT_BEFORE_RESTART;
         } else if (seenNonces.contains(message.getNonce())) {
             verdict = FreshnessVerdict.REPLAYED;
         } else if (seenNonces.size() >= capacity) {

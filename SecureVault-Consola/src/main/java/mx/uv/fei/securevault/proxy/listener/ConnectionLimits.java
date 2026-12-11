@@ -1,6 +1,9 @@
 package mx.uv.fei.securevault.proxy.listener;
 
 
+import mx.uv.fei.securevault.proxy.forwarding.RequestDeadline;
+
+
 final class ConnectionLimits {
 
     private final ConnectionLimiter connectionLimiter;
@@ -8,14 +11,16 @@ final class ConnectionLimits {
     private final LargeLineGate largeLineGate;
     private final int maxLineBytes;
     private final int requestTimeoutMillis;
+    private final RequestDeadline writeDeadline;
 
     ConnectionLimits(ConnectionLimiter connectionLimiter, RequestRateLimiter rateLimiter, LargeLineGate largeLineGate,
-                     int maxLineBytes, int requestTimeoutMillis) {
+                     int maxLineBytes, int requestTimeoutMillis, RequestDeadline writeDeadline) {
         this.connectionLimiter = connectionLimiter;
         this.rateLimiter = rateLimiter;
         this.largeLineGate = largeLineGate;
         this.maxLineBytes = maxLineBytes;
         this.requestTimeoutMillis = requestTimeoutMillis;
+        this.writeDeadline = writeDeadline;
     }
 
     ConnectionLimiter getConnectionLimiter() {
@@ -36,5 +41,9 @@ final class ConnectionLimits {
 
     int getRequestTimeoutMillis() {
         return requestTimeoutMillis;
+    }
+
+    RequestDeadline getWriteDeadline() {
+        return writeDeadline;
     }
 }

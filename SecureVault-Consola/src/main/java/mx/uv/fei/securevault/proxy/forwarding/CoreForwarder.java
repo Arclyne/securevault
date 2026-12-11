@@ -10,7 +10,7 @@ import java.util.concurrent.ScheduledFuture;
 import javax.net.ssl.SSLSocket;
 
 
-public final class CoreForwarder {
+public final class CoreForwarder implements CoreClient {
 
     private final SignedEnvelopeFactory envelopeFactory;
     private final CoreSocketFactory socketFactory;
@@ -25,6 +25,7 @@ public final class CoreForwarder {
         this.requestDeadline = requestDeadline;
     }
 
+    @Override
     public String forward(String body, String clientIp)
             throws GeneralSecurityException, EnvelopeTooLargeException, IOException {
         byte[] frame = envelopeFactory.createFrame(body, clientIp);
