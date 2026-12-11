@@ -56,6 +56,7 @@ public class AuditChainDatabaseTest {
     private static final String ACCENTED_CHARACTER = "á";
     private static final long NO_PREVIOUS_ID = 0L;
     private static final int APPENDED_ENTRIES = 3;
+    private static final int LATEST_LIMIT = 2;
     private static final String SQL_REVOKE_TOKEN =
             "INSERT INTO tokens_revocados (jti, usuario_id, expira_en) VALUES (?, ?, ?)";
     private static final int TOKEN_ID_PARAMETER = 1;
@@ -114,6 +115,29 @@ public class AuditChainDatabaseTest {
         AuditVerification verification = verifier.verifyFrom(startHash, ownRecords(), anchor.readLatestHash());
 
         assertEquals(AuditChainStatus.INTACT, verification.getStatus());
+    }
+
+    @Test
+    public void findLatest_ThreeNewEntries_ReturnsOnlyTheLimit() throws Exception {
+        appendOwnEntries();
+
+        assertEquals(LATEST_LIMIT, repository.findLatest(LATEST_LIMIT).size());
+    }
+
+    @Test
+    public void findLatest_ThreeNewEntries_ReturnsNewestFirst() throws Exception {
+        appendOwnEntries();
+        List<AuditLogRecord> latest = repository.findLatest(LATEST_LIMIT);
+
+        assertTrue(latest.get(0).getId() > latest.get(1).getId());
+    }
+
+    @Test
+    public void latestRows_ThreeNewEntries_ReturnsLatestHash() throws Exception {
+        appendOwnEntries();
+        String latestHash = repository.findLatestRecord().map(AuditLogRecord::getCurrentHash).orElse(EMPTY_ANCHOR);
+
+        assertEquals(latestHash, new AuditLogViewer(repository).latestRows(LATEST_LIMIT).get(0).getCurrentHash());
     }
 
     @Test
@@ -437,5 +461,11 @@ public class AuditChainDatabaseTest {
         String value = System.getenv(variable);
 
         return value != null && !value.isEmpty();
+    }
+
+    private void appendOwnEntries() throws Exception {
+        for (int index = 0; index < APPENDED_ENTRIES; index++) {
+            chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL + index));
+        }
     }
 }

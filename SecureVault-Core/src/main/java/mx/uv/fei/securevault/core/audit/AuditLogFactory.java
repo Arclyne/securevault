@@ -25,6 +25,10 @@ public final class AuditLogFactory {
         return new AuditLog(chain, clock);
     }
 
+    public static AuditLogViewer createViewer(AppConfig config) {
+        return new AuditLogViewer(repositoryFor(config));
+    }
+
     private static AuditLogRepository repositoryFor(AppConfig config) {
         return new AuditLogRepository(new DatabaseConnectionFactory(config));
     }

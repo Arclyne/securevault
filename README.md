@@ -246,3 +246,22 @@ Límites conocidos:
 - Una firma de autorizador inválida responde 400 y cierra la conexión, igual que en `CREATE_ORDER`.
 - Al leer una orden ya decidida, todavía no se verifica `firma_autorizador`. Esa revisión le toca al auditor (T-07j).
 - Una firma de un dictamen que no se guardó sigue siendo válida mientras `decidedAt` esté dentro del margen.
+
+## Consultar la bitácora (`LIST_AUDIT_LOG`)
+
+Solo el rol AUDITOR. La petición no lleva campos además del token.
+
+Antes de leer, el Core registra `BITACORA_CONSULTADA` con el usuario y `limit=200`; si no puede registrarla, no devuelve nada (500). Después devuelve las últimas 200 filas de `bitacora_seguridad`, de la más nueva a la más vieja:
+
+```json
+{"status":"OK","data":{"entries":[{"id":42,"timestamp":"2026-12-11T17:01:02.345Z","user":"operador1","sourceIp":"192.168.10.30","action":"INICIO_SESION","result":"EXITO","detail":"...","previousHash":"...","currentHash":"..."}]}}
+```
+
+- `user` es `null` cuando la petición no tenía un usuario identificado.
+- Esta acción solo muestra las filas; no revisa la cadena. La verificación de la cadena y de las órdenes es `VERIFY_INTEGRITY` (siguiente subfase).
+
+| Código | Cuándo |
+|---|---|
+| 100 | Token inválido, revocado o de una cuenta que cambió |
+| 200 | El rol no es AUDITOR |
+| 500 | Falló la base o no se pudo registrar la consulta |

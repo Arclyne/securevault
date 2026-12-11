@@ -23,6 +23,7 @@ public class ActionTest {
     private static final String LIST_PENDING_ORDERS_VALUE = "LIST_PENDING_ORDERS";
     private static final String GET_ORDER_VALUE = "GET_ORDER";
     private static final String DECIDE_ORDER_VALUE = "DECIDE_ORDER";
+    private static final String LIST_AUDIT_LOG_VALUE = "LIST_AUDIT_LOG";
 
     @Test
     public void fromProtocolValue_KnownValue_ReturnsAction() {
@@ -79,6 +80,28 @@ public class ActionTest {
         Action action = Action.fromProtocolValue(DECIDE_ORDER_VALUE).get();
 
         assertEquals(Action.DECIDE_ORDER, action);
+    }
+
+    @Test
+    public void fromProtocolValue_ListAuditLog_ReturnsListAuditLog() {
+        Action action = Action.fromProtocolValue(LIST_AUDIT_LOG_VALUE).get();
+
+        assertEquals(Action.LIST_AUDIT_LOG, action);
+    }
+
+    @Test
+    public void getAccess_ListAuditLog_AllowsAuditor() {
+        assertTrue(Action.LIST_AUDIT_LOG.getAccess().allows(Role.AUDITOR));
+    }
+
+    @Test
+    public void getAccess_ListAuditLog_DeniesOperator() {
+        assertFalse(Action.LIST_AUDIT_LOG.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_ListAuditLog_DeniesAuthorizer() {
+        assertFalse(Action.LIST_AUDIT_LOG.getAccess().allows(Role.AUTHORIZER));
     }
 
     @Test

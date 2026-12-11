@@ -33,6 +33,7 @@ public final class AuditLog implements AuditTrail {
     private static final String TRACE_ID_LABEL = " traceId=";
     private static final String STATUS_LABEL = "status=";
     private static final String REASON_LABEL = "reason=";
+    private static final String LIMIT_LABEL = "limit=";
     private static final String SUCCESS_DETAIL = "reason=NONE";
     private static final String ACTION_LABEL = "action=";
     private static final String FIELD_SEPARATOR = " ";
@@ -147,6 +148,12 @@ public final class AuditLog implements AuditTrail {
                 AuditAction.DECISION_REJECTED, AuditResult.DENIED,
                 REASON_LABEL + rejection.getReason() + FIELD_SEPARATOR + FOLIO_LABEL
                         + rejection.getFolio().getValue() + TRACE_ID_LABEL + traceId));
+    }
+
+    @Override
+    public void auditLogViewed(String sourceIp, SessionClaims session, int limit) throws AuditFailureException {
+        append(new AuditLogEntry(clock.instant(), Optional.of(session.getUsername().getValue()), sourceIp,
+                AuditAction.AUDIT_LOG_VIEWED, AuditResult.SUCCESS, LIMIT_LABEL + limit));
     }
 
     @Override

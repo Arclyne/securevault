@@ -70,6 +70,11 @@ final class FailingAuditTrail implements AuditTrail {
     }
 
     @Override
+    public void auditLogViewed(String sourceIp, SessionClaims session, int limit) throws AuditFailureException {
+        throw failure();
+    }
+
+    @Override
     public void orderTampered(String sourceIp, TamperingReport report, String traceId)
             throws AuditFailureException {
         throw failure();
