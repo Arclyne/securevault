@@ -27,8 +27,11 @@ public final class CorruptOrderRecorder {
     int recordCorrupt(String sourceIp, SessionClaims session, List<OrderVerdict> verdicts) {
         int recorded = 0;
         for (OrderVerdict verdict : verdicts) {
-            if (!verdict.isCorrect() && record(sourceIp, new TamperingReport(session.getUsername(),
-                    labelOf(verdict), verdict.getTampering().get()))) {
+            boolean written = verdict.getTampering()
+                    .map(tampering -> record(sourceIp,
+                            new TamperingReport(session.getUsername(), labelOf(verdict), tampering)))
+                    .orElse(false);
+            if (written) {
                 recorded++;
             }
         }
