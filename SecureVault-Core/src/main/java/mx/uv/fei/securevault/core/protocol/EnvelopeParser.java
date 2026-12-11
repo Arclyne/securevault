@@ -16,6 +16,12 @@ public final class EnvelopeParser {
     public static final String NONCE_FIELD = "nonce";
     public static final String BODY_FIELD = "body";
     public static final String SIGNATURE_FIELD = "hmac";
+    private static final String INVALID_JSON_MESSAGE = "Envelope is not valid JSON";
+    private static final String NOT_OBJECT_MESSAGE = "Envelope is not a JSON object";
+    private static final String MISSING_TEXT_FIELD_MESSAGE = "Missing text field: ";
+    private static final String MISSING_NUMBER_FIELD_MESSAGE = "Missing numeric field: ";
+    private static final String FIELD_PREFIX = "Field ";
+    private static final String NOT_INTEGER_SUFFIX = " is not an integer";
 
     public ProxyEnvelope parse(String line) throws RequestRejectedException {
         JsonObject envelope = readObject(line);
@@ -29,10 +35,10 @@ public final class EnvelopeParser {
         try {
             element = JsonParser.parseString(line);
         } catch (JsonParseException e) {
-            throw new RequestRejectedException(ErrorCategory.INTEGRITY, "El sobre no es JSON válido", e);
+            throw new RequestRejectedException(ErrorCategory.INTEGRITY, INVALID_JSON_MESSAGE, e);
         }
         if (!element.isJsonObject()) {
-            throw new RequestRejectedException(ErrorCategory.INTEGRITY, "El sobre no es un objeto JSON");
+            throw new RequestRejectedException(ErrorCategory.INTEGRITY, NOT_OBJECT_MESSAGE);
         }
 
         return element.getAsJsonObject();
@@ -41,7 +47,7 @@ public final class EnvelopeParser {
     private String readText(JsonObject envelope, String field) throws RequestRejectedException {
         JsonElement value = envelope.get(field);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
-            throw new RequestRejectedException(ErrorCategory.INTEGRITY, "Falta el campo de texto " + field);
+            throw new RequestRejectedException(ErrorCategory.INTEGRITY, MISSING_TEXT_FIELD_MESSAGE + field);
         }
 
         return value.getAsString();
@@ -50,7 +56,7 @@ public final class EnvelopeParser {
     private long readTimestamp(JsonObject envelope) throws RequestRejectedException {
         JsonElement value = envelope.get(TIMESTAMP_FIELD);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
-            throw new RequestRejectedException(ErrorCategory.INTEGRITY, "Falta el campo numérico " + TIMESTAMP_FIELD);
+            throw new RequestRejectedException(ErrorCategory.INTEGRITY, MISSING_NUMBER_FIELD_MESSAGE + TIMESTAMP_FIELD);
         }
 
         return toExactLong(value.getAsString());
@@ -61,7 +67,8 @@ public final class EnvelopeParser {
         try {
             result = new BigDecimal(number).longValueExact();
         } catch (ArithmeticException | NumberFormatException e) {
-            throw new RequestRejectedException(ErrorCategory.INTEGRITY, "El campo " + TIMESTAMP_FIELD + " no es entero", e);
+            throw new RequestRejectedException(ErrorCategory.INTEGRITY,
+                    FIELD_PREFIX + TIMESTAMP_FIELD + NOT_INTEGER_SUFFIX, e);
         }
 
         return result;

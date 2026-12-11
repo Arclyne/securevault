@@ -12,13 +12,15 @@ import org.junit.jupiter.api.Test;
 
 public class RequestDispatcherTest {
 
+    private final ActionRequest pingRequest = new ActionRequest(Action.PING, new JsonObject());
+
     @Test
     public void dispatch_RegisteredAction_ReturnsHandlerPayload() throws Exception {
         EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
         handlers.put(Action.PING, new PingHandler());
         RequestDispatcher dispatcher = new RequestDispatcher(handlers);
 
-        JsonObject payload = dispatcher.dispatch(Action.PING, TestProxySigner.PING_BODY);
+        JsonObject payload = dispatcher.dispatch(pingRequest);
 
         assertEquals(PingHandler.PONG_MESSAGE, payload.get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
@@ -46,7 +48,7 @@ public class RequestDispatcherTest {
     private Optional<ErrorCategory> rejectionCategory(RequestDispatcher dispatcher) {
         Optional<ErrorCategory> category = Optional.empty();
         try {
-            dispatcher.dispatch(Action.PING, TestProxySigner.PING_BODY);
+            dispatcher.dispatch(pingRequest);
         } catch (RequestRejectedException e) {
             category = Optional.of(e.getCategory());
         }

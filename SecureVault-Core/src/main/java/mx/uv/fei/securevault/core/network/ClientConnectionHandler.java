@@ -18,6 +18,9 @@ public final class ClientConnectionHandler implements Runnable {
 
     private static final Logger log = LoggerFactory.getLogger(ClientConnectionHandler.class);
     private static final String LINE_END = "\n";
+    private static final String TIMEOUT_LOG = "Time limit reached, connection closed: {}";
+    private static final String CONNECTION_ERROR_LOG = "Connection from {} ended with an error: {}";
+    private static final String UNEXPECTED_ERROR_LOG = "Unexpected error while serving {}";
 
     private final Socket socket;
     private final RequestHandler requestHandler;
@@ -40,11 +43,11 @@ public final class ClientConnectionHandler implements Runnable {
         try (Socket clientSocket = socket) {
             serveRequests(clientSocket);
         } catch (SocketTimeoutException e) {
-            log.info("Tiempo agotado, conexión cerrada: {}", remoteAddress);
+            log.info(TIMEOUT_LOG, remoteAddress);
         } catch (IOException e) {
-            log.warn("Conexión terminada con error desde {}: {}", remoteAddress, e.getMessage());
+            log.warn(CONNECTION_ERROR_LOG, remoteAddress, e.getMessage());
         } catch (RuntimeException e) {
-            log.error("Error inesperado al atender a {}", remoteAddress, e);
+            log.error(UNEXPECTED_ERROR_LOG, remoteAddress, e);
         }
     }
 

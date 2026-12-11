@@ -44,9 +44,9 @@ public final class RequestHandler {
         ProxyEnvelope envelope = envelopeParser.parse(requestLine);
         proxyAuthenticator.authenticate(envelope);
         replayGuard.check(envelope);
-        Action action = actionParser.parse(envelope.getBody());
+        ActionRequest actionRequest = actionParser.parse(envelope.getBody());
 
-        return responseFactory.success(requestDispatcher.dispatch(action, envelope.getBody()));
+        return responseFactory.success(requestDispatcher.dispatch(actionRequest));
     }
 
     private RequestOutcome reject(RequestRejectedException rejection) {

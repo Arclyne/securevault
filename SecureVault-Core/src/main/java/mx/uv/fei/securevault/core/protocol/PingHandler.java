@@ -9,7 +9,7 @@ public final class PingHandler implements ActionHandler {
     public static final String PONG_MESSAGE = "PONG";
 
     @Override
-    public JsonObject handle(String body) {
+    public JsonObject handle(JsonObject request) {
         JsonObject payload = new JsonObject();
         payload.addProperty(ResponseFactory.MESSAGE_FIELD, PONG_MESSAGE);
 

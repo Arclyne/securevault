@@ -5,7 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,10 +23,13 @@ public class ReplayGuardTest {
     private static final long NOW = 1765420000L;
     private static final long MAX_CLOCK_SKEW_SECONDS = 30L;
     private static final int MAX_REMEMBERED_NONCES = 2;
-    private static final String FIRST_NONCE = "nonce-1";
-    private static final String SECOND_NONCE = "nonce-2";
-    private static final String THIRD_NONCE = "nonce-3";
-    private static final String EMPTY_NONCE = "";
+    private static final int LARGE_NONCE_CAP = 100;
+    private static final int CONCURRENT_ATTEMPTS = 16;
+    private static final int SINGLE_ACCEPTANCE = 1;
+    private static final String FIRST_NONCE = "a1b2c3d4-0000-4000-8000-000000000001";
+    private static final String SECOND_NONCE = "a1b2c3d4-0000-4000-8000-000000000002";
+    private static final String THIRD_NONCE = "a1b2c3d4-0000-4000-8000-000000000003";
+    private static final String NONCE_WITH_NEWLINE = "a1b2c3d4-0000-4000\n8000-000000000001";
     private static final String UNSIGNED = "";
     private static final char NONCE_CHARACTER = 'a';
 
@@ -33,35 +43,35 @@ public class ReplayGuardTest {
     }
 
     @Test
-    public void check_FreshEnvelope_Accepts() throws Exception {
+    public void check_FreshEnvelope_Accepts() {
         ProxyEnvelope envelope = envelopeAt(NOW, FIRST_NONCE);
 
         assertDoesNotThrow(() -> replayGuard.check(envelope));
     }
 
     @Test
-    public void check_TimestampAtPastEdge_Accepts() throws Exception {
+    public void check_TimestampAtPastEdge_Accepts() {
         ProxyEnvelope envelope = envelopeAt(NOW - MAX_CLOCK_SKEW_SECONDS, FIRST_NONCE);
 
         assertDoesNotThrow(() -> replayGuard.check(envelope));
     }
 
     @Test
-    public void check_TimestampAtFutureEdge_Accepts() throws Exception {
+    public void check_TimestampAtFutureEdge_Accepts() {
         ProxyEnvelope envelope = envelopeAt(NOW + MAX_CLOCK_SKEW_SECONDS, FIRST_NONCE);
 
         assertDoesNotThrow(() -> replayGuard.check(envelope));
     }
 
     @Test
-    public void check_OldTimestamp_RejectsAsIntegrity() throws Exception {
+    public void check_OldTimestamp_RejectsAsIntegrity() {
         ProxyEnvelope envelope = envelopeAt(NOW - MAX_CLOCK_SKEW_SECONDS - 1, FIRST_NONCE);
 
         assertEquals(Optional.of(ErrorCategory.INTEGRITY), rejectionCategory(envelope));
     }
 
     @Test
-    public void check_FutureTimestamp_RejectsAsIntegrity() throws Exception {
+    public void check_FutureTimestamp_RejectsAsIntegrity() {
         ProxyEnvelope envelope = envelopeAt(NOW + MAX_CLOCK_SKEW_SECONDS + 1, FIRST_NONCE);
 
         assertEquals(Optional.of(ErrorCategory.INTEGRITY), rejectionCategory(envelope));
@@ -77,6 +87,28 @@ public class ReplayGuardTest {
     }
 
     @Test
+    public void check_ReplayAtLastSecondOfWindow_RejectsAsIntegrity() throws Exception {
+        replayGuard.check(envelopeAt(NOW, FIRST_NONCE));
+        clock.setInstant(Instant.ofEpochSecond(NOW + MAX_CLOCK_SKEW_SECONDS));
+
+        Optional<ErrorCategory> category = rejectionCategory(envelopeAt(NOW, FIRST_NONCE));
+
+        assertEquals(Optional.of(ErrorCategory.INTEGRITY), category);
+    }
+
+    @Test
+    public void check_ClockMovedBackward_StillRejectsReplay() throws Exception {
+        replayGuard.check(envelopeAt(NOW, FIRST_NONCE));
+        clock.setInstant(Instant.ofEpochSecond(NOW + MAX_CLOCK_SKEW_SECONDS + 1));
+        replayGuard.check(envelopeAt(NOW + MAX_CLOCK_SKEW_SECONDS + 1, SECOND_NONCE));
+        clock.setInstant(Instant.ofEpochSecond(NOW));
+
+        Optional<ErrorCategory> category = rejectionCategory(envelopeAt(NOW, FIRST_NONCE));
+
+        assertEquals(Optional.of(ErrorCategory.INTEGRITY), category);
+    }
+
+    @Test
     public void check_DifferentNonce_Accepts() throws Exception {
         replayGuard.check(envelopeAt(NOW, FIRST_NONCE));
         ProxyEnvelope envelope = envelopeAt(NOW, SECOND_NONCE);
@@ -85,15 +117,36 @@ public class ReplayGuardTest {
     }
 
     @Test
-    public void check_EmptyNonce_RejectsAsIntegrity() throws Exception {
-        ProxyEnvelope envelope = envelopeAt(NOW, EMPTY_NONCE);
+    public void check_EmptyNonce_RejectsAsIntegrity() {
+        ProxyEnvelope envelope = envelopeAt(NOW, UNSIGNED);
 
         assertEquals(Optional.of(ErrorCategory.INTEGRITY), rejectionCategory(envelope));
     }
 
     @Test
-    public void check_TooLongNonce_RejectsAsIntegrity() throws Exception {
-        ProxyEnvelope envelope = envelopeAt(NOW, longNonce());
+    public void check_NonceShorterThanMinimum_RejectsAsIntegrity() {
+        ProxyEnvelope envelope = envelopeAt(NOW, nonceOfLength(ReplayGuard.MIN_NONCE_LENGTH - 1));
+
+        assertEquals(Optional.of(ErrorCategory.INTEGRITY), rejectionCategory(envelope));
+    }
+
+    @Test
+    public void check_NonceAtMaximumLength_Accepts() {
+        ProxyEnvelope envelope = envelopeAt(NOW, nonceOfLength(ReplayGuard.MAX_NONCE_LENGTH));
+
+        assertDoesNotThrow(() -> replayGuard.check(envelope));
+    }
+
+    @Test
+    public void check_NonceLongerThanMaximum_RejectsAsIntegrity() {
+        ProxyEnvelope envelope = envelopeAt(NOW, nonceOfLength(ReplayGuard.MAX_NONCE_LENGTH + 1));
+
+        assertEquals(Optional.of(ErrorCategory.INTEGRITY), rejectionCategory(envelope));
+    }
+
+    @Test
+    public void check_NonceWithNewline_RejectsAsIntegrity() {
+        ProxyEnvelope envelope = envelopeAt(NOW, NONCE_WITH_NEWLINE);
 
         assertEquals(Optional.of(ErrorCategory.INTEGRITY), rejectionCategory(envelope));
     }
@@ -118,6 +171,58 @@ public class ReplayGuardTest {
         assertDoesNotThrow(() -> replayGuard.check(envelope));
     }
 
+    @Test
+    public void check_SameNonceFromManyThreads_AcceptsOnlyOnce() throws Exception {
+        ReplayGuard sharedGuard = new ReplayGuard(clock, MAX_CLOCK_SKEW_SECONDS, LARGE_NONCE_CAP);
+
+        int acceptedCount = countConcurrentAcceptances(sharedGuard, envelopeAt(NOW, FIRST_NONCE));
+
+        assertEquals(SINGLE_ACCEPTANCE, acceptedCount);
+    }
+
+    private int countConcurrentAcceptances(ReplayGuard guard, ProxyEnvelope envelope) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(CONCURRENT_ATTEMPTS);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        int acceptedCount;
+        try {
+            for (int attempt = 0; attempt < CONCURRENT_ATTEMPTS; attempt++) {
+                results.add(executor.submit(acceptanceTask(guard, envelope, start)));
+            }
+            start.countDown();
+            acceptedCount = countAccepted(results);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        return acceptedCount;
+    }
+
+    private Callable<Boolean> acceptanceTask(ReplayGuard guard, ProxyEnvelope envelope, CountDownLatch start) {
+        return () -> {
+            start.await();
+            boolean accepted = true;
+            try {
+                guard.check(envelope);
+            } catch (RequestRejectedException e) {
+                accepted = false;
+            }
+
+            return accepted;
+        };
+    }
+
+    private int countAccepted(List<Future<Boolean>> results) throws Exception {
+        int accepted = 0;
+        for (Future<Boolean> result : results) {
+            if (result.get()) {
+                accepted++;
+            }
+        }
+
+        return accepted;
+    }
+
     private Optional<ErrorCategory> rejectionCategory(ProxyEnvelope envelope) {
         Optional<ErrorCategory> category = Optional.empty();
         try {
@@ -133,9 +238,9 @@ public class ReplayGuardTest {
         return new ProxyEnvelope(TestProxySigner.KEY_ID, timestamp, nonce, TestProxySigner.PING_BODY, UNSIGNED);
     }
 
-    private String longNonce() {
+    private String nonceOfLength(int length) {
         StringBuilder nonce = new StringBuilder();
-        for (int index = 0; index <= ReplayGuard.MAX_NONCE_LENGTH; index++) {
+        for (int index = 0; index < length; index++) {
             nonce.append(NONCE_CHARACTER);
         }
 

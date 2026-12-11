@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 public final class AccessKeyId {
 
     private static final Pattern VALID_FORMAT = Pattern.compile("^[A-Za-z0-9-]{3,40}$");
+    private static final String INVALID_KEY_ID_MESSAGE = "Invalid Access Key ID";
 
     private final String value;
 
@@ -16,7 +17,7 @@ public final class AccessKeyId {
 
     public static AccessKeyId of(String value) throws InvalidDomainValueException {
         if (value == null || !VALID_FORMAT.matcher(value).matches()) {
-            throw new InvalidDomainValueException("Access Key ID inválido");
+            throw new InvalidDomainValueException(INVALID_KEY_ID_MESSAGE);
         }
 
         return new AccessKeyId(value);

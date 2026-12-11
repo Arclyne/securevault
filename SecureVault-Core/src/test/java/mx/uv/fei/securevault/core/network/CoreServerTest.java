@@ -60,7 +60,7 @@ public class CoreServerTest {
         String responseLine = exchange(TestProxySigner.lineFor(TestProxySigner.PING_BODY));
 
         JsonObject response = JsonParser.parseString(responseLine).getAsJsonObject();
-        assertEquals(PingHandler.PONG_MESSAGE, response.get(ResponseFactory.MESSAGE_FIELD).getAsString());
+        assertEquals(PingHandler.PONG_MESSAGE, response.getAsJsonObject(ResponseFactory.DATA_FIELD).get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
 
     @Test

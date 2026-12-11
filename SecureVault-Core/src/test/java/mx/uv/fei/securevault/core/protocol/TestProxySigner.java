@@ -49,6 +49,10 @@ public final class TestProxySigner {
         return toLine(envelopeFor(body));
     }
 
+    public static String lineFor(String body, long timestamp, String nonce) throws GeneralSecurityException {
+        return toLine(envelopeFor(body, timestamp, nonce));
+    }
+
     public static String toLine(ProxyEnvelope envelope) {
         JsonObject json = new JsonObject();
         json.addProperty(EnvelopeParser.KEY_ID_FIELD, envelope.getKeyId());

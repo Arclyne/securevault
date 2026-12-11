@@ -29,6 +29,7 @@ public final class AppConfigLoader {
     public static final int MINIMUM_PROXY_KEY_BYTES = 32;
     public static final String PROXY_MAX_CLOCK_SKEW_KEY = "proxy.max.clock.skew.seconds";
     public static final int DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS = 30;
+    public static final int MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS = 300;
     public static final String SERVER_HOST_KEY = "server.host";
     public static final String SERVER_PORT_KEY = "server.port";
     public static final String SERVER_KEYSTORE_KEY = "server.keystore";
@@ -46,6 +47,19 @@ public final class AppConfigLoader {
     private static final String MYSQL_URL_PREFIX = "jdbc:mysql://";
     private static final int MINIMUM_PORT = 1;
     private static final int MAXIMUM_PORT = 65535;
+    private static final String MISSING_FILE_MESSAGE = "Configuration file not found: ";
+    private static final String UNREADABLE_FILE_MESSAGE = "Could not read configuration file: ";
+    private static final String MISSING_PROPERTY_MESSAGE = "Missing property: ";
+    private static final String NOT_A_NUMBER_MESSAGE = " is not a number";
+    private static final String OUT_OF_RANGE_MESSAGE = " is out of range: ";
+    private static final String NOT_POSITIVE_MESSAGE = " must be greater than zero";
+    private static final String TOO_LARGE_MESSAGE = " must not exceed ";
+    private static final String WRONG_PREFIX_MESSAGE = " must start with ";
+    private static final String INVALID_VALUE_MESSAGE = " is not valid";
+    private static final String TOO_SHORT_MESSAGE = " must have at least ";
+    private static final String BYTES_SUFFIX = " bytes";
+    private static final String NOT_BASE64_MESSAGE = " is not valid Base64";
+    private static final String MISSING_VARIABLE_MESSAGE = "Missing environment variable: ";
 
     private AppConfigLoader() {
     }
@@ -70,8 +84,7 @@ public final class AppConfigLoader {
         Secret databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
         AccessKeyId proxyAccessKeyId = readAccessKeyId(properties);
         SecretKey proxyKey = readProxyKey(environment);
-        int proxyMaxClockSkewSeconds = readPositive(properties, PROXY_MAX_CLOCK_SKEW_KEY,
-                DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS);
+        int proxyMaxClockSkewSeconds = readClockSkew(properties);
 
         return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, maxLineBytes,
                 requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword,
@@ -80,13 +93,13 @@ public final class AppConfigLoader {
 
     private static Properties readProperties(Path path) throws ConfigException {
         if (!Files.isRegularFile(path)) {
-            throw new ConfigException("No existe el archivo de configuración: " + path.toAbsolutePath());
+            throw new ConfigException(MISSING_FILE_MESSAGE + path.toAbsolutePath());
         }
         Properties properties = new Properties();
         try (InputStream input = Files.newInputStream(path)) {
             properties.load(input);
         } catch (IOException e) {
-            throw new ConfigException("No se pudo leer el archivo de configuración: " + path.toAbsolutePath(), e);
+            throw new ConfigException(UNREADABLE_FILE_MESSAGE + path.toAbsolutePath(), e);
         }
 
         return properties;
@@ -105,7 +118,7 @@ public final class AppConfigLoader {
     private static String readRequired(Properties properties, String key) throws ConfigException {
         String value = properties.getProperty(key);
         if (value == null || value.trim().isEmpty()) {
-            throw new ConfigException("Falta la propiedad " + key);
+            throw new ConfigException(MISSING_PROPERTY_MESSAGE + key);
         }
 
         return value.trim();
@@ -116,7 +129,7 @@ public final class AppConfigLoader {
         try {
             number = Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            throw new ConfigException(key + " no es un número", e);
+            throw new ConfigException(key + NOT_A_NUMBER_MESSAGE, e);
         }
 
         return number;
@@ -125,7 +138,7 @@ public final class AppConfigLoader {
     private static int readPort(Properties properties) throws ConfigException {
         int port = parseNumber(SERVER_PORT_KEY, readRequired(properties, SERVER_PORT_KEY));
         if (port < MINIMUM_PORT || port > MAXIMUM_PORT) {
-            throw new ConfigException(SERVER_PORT_KEY + " fuera de rango: " + port);
+            throw new ConfigException(SERVER_PORT_KEY + OUT_OF_RANGE_MESSAGE + port);
         }
 
         return port;
@@ -135,10 +148,20 @@ public final class AppConfigLoader {
         String value = readOptional(properties, key, String.valueOf(defaultValue));
         int number = parseNumber(key, value);
         if (number < 1) {
-            throw new ConfigException(key + " debe ser mayor que cero");
+            throw new ConfigException(key + NOT_POSITIVE_MESSAGE);
         }
 
         return number;
+    }
+
+    private static int readClockSkew(Properties properties) throws ConfigException {
+        int seconds = readPositive(properties, PROXY_MAX_CLOCK_SKEW_KEY, DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS);
+        if (seconds > MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS) {
+            throw new ConfigException(
+                    PROXY_MAX_CLOCK_SKEW_KEY + TOO_LARGE_MESSAGE + MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS);
+        }
+
+        return seconds;
     }
 
     private static int readMillis(Properties properties, String key, int defaultSeconds) throws ConfigException {
@@ -148,7 +171,7 @@ public final class AppConfigLoader {
     private static String readDatabaseUrl(Properties properties) throws ConfigException {
         String url = readRequired(properties, DB_URL_KEY);
         if (!url.startsWith(MYSQL_URL_PREFIX)) {
-            throw new ConfigException(DB_URL_KEY + " debe empezar con " + MYSQL_URL_PREFIX);
+            throw new ConfigException(DB_URL_KEY + WRONG_PREFIX_MESSAGE + MYSQL_URL_PREFIX);
         }
 
         return url;
@@ -159,7 +182,7 @@ public final class AppConfigLoader {
         try {
             accessKeyId = AccessKeyId.of(readRequired(properties, PROXY_ACCESS_KEY_ID_KEY));
         } catch (InvalidDomainValueException e) {
-            throw new ConfigException(PROXY_ACCESS_KEY_ID_KEY + " no es válido", e);
+            throw new ConfigException(PROXY_ACCESS_KEY_ID_KEY + INVALID_VALUE_MESSAGE, e);
         }
 
         return accessKeyId;
@@ -180,7 +203,7 @@ public final class AppConfigLoader {
 
     private static void requireMinimumKeyLength(byte[] keyBytes) throws ConfigException {
         if (keyBytes.length < MINIMUM_PROXY_KEY_BYTES) {
-            throw new ConfigException(PROXY_KEY_VARIABLE + " debe tener al menos " + MINIMUM_PROXY_KEY_BYTES + " bytes");
+            throw new ConfigException(PROXY_KEY_VARIABLE + TOO_SHORT_MESSAGE + MINIMUM_PROXY_KEY_BYTES + BYTES_SUFFIX);
         }
     }
 
@@ -189,7 +212,7 @@ public final class AppConfigLoader {
         try {
             keyBytes = Base64.getDecoder().decode(encodedKey);
         } catch (IllegalArgumentException e) {
-            throw new ConfigException(PROXY_KEY_VARIABLE + " no es Base64 válido", e);
+            throw new ConfigException(PROXY_KEY_VARIABLE + NOT_BASE64_MESSAGE, e);
         }
 
         return keyBytes;
@@ -198,7 +221,7 @@ public final class AppConfigLoader {
     private static String readEnvironment(Function<String, String> environment, String variable) throws ConfigException {
         String value = environment.apply(variable);
         if (value == null || value.isEmpty()) {
-            throw new ConfigException("Falta la variable de entorno " + variable);
+            throw new ConfigException(MISSING_VARIABLE_MESSAGE + variable);
         }
 
         return value;

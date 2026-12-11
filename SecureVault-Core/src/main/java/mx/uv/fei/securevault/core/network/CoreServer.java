@@ -24,6 +24,11 @@ public final class CoreServer {
     private static final long IDLE_THREAD_SECONDS = 0L;
     private static final long SHUTDOWN_WAIT_SECONDS = 5L;
     private static final long ACCEPT_RETRY_DELAY_MILLIS = 200L;
+    private static final String LISTENING_LOG = "TLS server listening on {}:{}";
+    private static final String CLOSE_ERROR_LOG = "Error while closing the server port: {}";
+    private static final String STOPPED_LOG = "Server stopped";
+    private static final String ACCEPT_ERROR_LOG = "Could not accept a connection: {}";
+    private static final String SATURATED_LOG = "Server saturated, rejecting connection from {}";
 
     private final SSLServerSocket serverSocket;
     private final ThreadPoolExecutor workers;
@@ -53,7 +58,7 @@ public final class CoreServer {
     }
 
     public void serve() {
-        log.info("Servidor TLS escuchando en {}:{}", serverSocket.getInetAddress().getHostAddress(), getLocalPort());
+        log.info(LISTENING_LOG, serverSocket.getInetAddress().getHostAddress(), getLocalPort());
         while (!serverSocket.isClosed() && !Thread.currentThread().isInterrupted()) {
             acceptNextClient();
         }
@@ -63,11 +68,11 @@ public final class CoreServer {
         try {
             serverSocket.close();
         } catch (IOException e) {
-            log.warn("Error al cerrar el puerto del servidor: {}", e.getMessage());
+            log.warn(CLOSE_ERROR_LOG, e.getMessage());
         }
         workers.shutdown();
         awaitWorkers();
-        log.info("Servidor detenido");
+        log.info(STOPPED_LOG);
     }
 
     private void acceptNextClient() {
@@ -80,7 +85,7 @@ public final class CoreServer {
 
     private void reportAcceptFailure(IOException failure) {
         if (!serverSocket.isClosed()) {
-            log.warn("No se pudo aceptar una conexión: {}", failure.getMessage());
+            log.warn(ACCEPT_ERROR_LOG, failure.getMessage());
             pauseBeforeRetry();
         }
     }
@@ -98,7 +103,7 @@ public final class CoreServer {
             workers.execute(new ClientConnectionHandler(clientSocket, requestHandler, maxLineBytes,
                     requestTimeoutMillis, connectionLifetimeMillis));
         } catch (RejectedExecutionException e) {
-            log.warn("Servidor saturado, se rechaza la conexión de {}", clientSocket.getRemoteSocketAddress());
+            log.warn(SATURATED_LOG, clientSocket.getRemoteSocketAddress());
             clientSocket.close();
         }
     }

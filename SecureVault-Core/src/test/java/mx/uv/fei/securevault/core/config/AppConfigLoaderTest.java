@@ -34,6 +34,7 @@ public class AppConfigLoaderTest {
     private static final int EXPECTED_CONNECTION_LIFETIME_MILLIS = 120000;
     private static final int DEFAULT_CONNECTION_LIFETIME_MILLIS = 600000;
     private static final String VALID_CLOCK_SKEW = "45";
+    private static final String NEGATIVE_CLOCK_SKEW = "-5";
     private static final String VALID_URL = "jdbc:mysql://127.0.0.1:3306/securevault?sslMode=REQUIRED";
     private static final String NON_MYSQL_URL = "jdbc:postgresql://127.0.0.1/securevault";
     private static final String VALID_USER = "securevault_app";
@@ -226,6 +227,28 @@ public class AppConfigLoaderTest {
     @Test
     public void load_ZeroClockSkew_ThrowsConfigException() throws Exception {
         assertInvalidWith(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY, ZERO);
+    }
+
+    @Test
+    public void load_NegativeClockSkew_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY, NEGATIVE_CLOCK_SKEW);
+    }
+
+    @Test
+    public void load_ClockSkewAboveMaximum_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY,
+                String.valueOf(AppConfigLoader.MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS + 1));
+    }
+
+    @Test
+    public void load_ClockSkewAtMaximum_ReadsClockSkew() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.put(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY,
+                String.valueOf(AppConfigLoader.MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS));
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS, config.getProxyMaxClockSkewSeconds());
     }
 
     @Test
