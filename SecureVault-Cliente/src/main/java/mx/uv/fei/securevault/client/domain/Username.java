@@ -6,7 +6,7 @@ public class Username {
 
     private static final Pattern VALID_FORMAT = Pattern.compile("^[a-z0-9._]{3,30}$");
 
-    private static String value;
+    private final String value;
 
     public Username(String rawValue) {
         if (rawValue == null || !VALID_FORMAT.matcher(rawValue).matches()){
@@ -15,7 +15,7 @@ public class Username {
         this.value = rawValue;
     }
 
-    public static String getValue() {
+    public String getValue() {
         return value;
     }
 }

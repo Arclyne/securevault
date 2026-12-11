@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.client.domain;
 
 import java.math.BigDecimal;
 import java.util.regex.Pattern;
+import java.math.RoundingMode;
 
 
 public final class Amount {
@@ -18,7 +19,7 @@ public final class Amount {
         if (parsedValue.signum() == 0) {
             throw new IllegalArgumentException("El monto debe ser mayor a cero");
         }
-        this.value = parsedValue.setScale(2);
+        this.value = parsedValue.setScale(2, RoundingMode.UNNECESSARY);
     }
 
     public BigDecimal getValue() {
