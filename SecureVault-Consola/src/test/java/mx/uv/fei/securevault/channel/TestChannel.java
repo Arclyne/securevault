@@ -5,6 +5,9 @@ import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Base64;
 
 import com.google.gson.JsonObject;
@@ -14,6 +17,13 @@ import com.google.gson.JsonParser;
 final class TestChannel {
 
     static final String RSA = "RSA";
+    static final long EPOCH_SECONDS = 1765458000L;
+    static final Clock FIXED_CLOCK = Clock.fixed(Instant.ofEpochSecond(EPOCH_SECONDS), ZoneOffset.UTC);
+    static final String USERNAME = "operador1";
+    static final String BODY = "{\"action\":\"LOGIN\",\"username\":\"" + USERNAME + "\",\"note\":\"señal\"}";
+    static final String RESPONSE = "{\"status\":\"OK\",\"data\":{\"role\":\"OPERADOR\"}}";
+    static final String EMPTY_JSON_OBJECT = "{}";
+    static final byte[] INVALID_UTF8 = {(byte) 0xC3, (byte) 0x28};
     private static final KeyPair PROXY_KEYS = generate();
     private static final KeyPair OTHER_KEYS = generate();
 
@@ -30,6 +40,14 @@ final class TestChannel {
 
     static AesGcmCipher cipher() {
         return new AesGcmCipher(new SecureRandom());
+    }
+
+    static RequestSealer sealer() {
+        return new RequestSealer(PROXY_KEYS.getPublic(), cipher(), FIXED_CLOCK);
+    }
+
+    static RequestOpener opener() {
+        return new RequestOpener(PROXY_KEYS.getPrivate(), cipher());
     }
 
     static String flipBit(String line, String field) {

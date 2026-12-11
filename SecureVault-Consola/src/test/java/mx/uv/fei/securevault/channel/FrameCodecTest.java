@@ -4,7 +4,6 @@ package mx.uv.fei.securevault.channel;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.security.GeneralSecurityException;
-import java.time.Clock;
 import java.util.Base64;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,14 +13,16 @@ import org.junit.jupiter.api.Test;
 class FrameCodecTest {
 
     private static final String NON_CANONICAL_DATA = "AAB=";
+    private static final String NOT_BASE64 = "not*base64";
+    private static final String TRUNCATED_JSON = "{key:";
+    private static final String JSON_ARRAY = "[]";
 
     private final FrameCodec codec = new FrameCodec();
     private String validLine;
 
     @BeforeEach
     void setUp() throws GeneralSecurityException {
-        validLine = new RequestSealer(TestChannel.proxyKeys().getPublic(), TestChannel.cipher(), Clock.systemUTC())
-                .seal("{}").getLine();
+        validLine = TestChannel.sealer().seal(TestChannel.EMPTY_JSON_OBJECT).getLine();
     }
 
     @Test
@@ -56,7 +57,7 @@ class FrameCodecTest {
 
     @Test
     void decodeRequest_DataNotBase64_ThrowsChannelException() {
-        String line = TestChannel.withField(validLine, FrameCodec.DATA_FIELD, "not*base64");
+        String line = TestChannel.withField(validLine, FrameCodec.DATA_FIELD, NOT_BASE64);
 
         assertThrows(ChannelException.class, () -> codec.decodeRequest(line));
     }
@@ -70,11 +71,11 @@ class FrameCodecTest {
 
     @Test
     void decodeRequest_NotJson_ThrowsChannelException() {
-        assertThrows(ChannelException.class, () -> codec.decodeRequest("{key:"));
+        assertThrows(ChannelException.class, () -> codec.decodeRequest(TRUNCATED_JSON));
     }
 
     @Test
     void decodeRequest_JsonArray_ThrowsChannelException() {
-        assertThrows(ChannelException.class, () -> codec.decodeRequest("[]"));
+        assertThrows(ChannelException.class, () -> codec.decodeRequest(JSON_ARRAY));
     }
 }

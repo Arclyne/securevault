@@ -47,7 +47,7 @@ class MessageCodecTest {
 
     @Test
     void decode_InvalidUtf8_ThrowsChannelException() {
-        byte[] plaintext = {(byte) 0xC3, (byte) 0x28};
+        byte[] plaintext = TestChannel.INVALID_UTF8;
 
         assertThrows(ChannelException.class, () -> codec.decode(plaintext));
     }

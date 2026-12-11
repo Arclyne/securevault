@@ -12,6 +12,7 @@ import javax.crypto.SecretKey;
 public final class RequestSealer {
 
     private static final long MILLIS_PER_SECOND = 1000L;
+    private static final String MISSING_BODY_MESSAGE = "Body is required";
 
     private final PublicKey proxyKey;
     private final AesGcmCipher cipher;
@@ -26,10 +27,17 @@ public final class RequestSealer {
     }
 
     public SealedRequest seal(String body) throws GeneralSecurityException {
+        Secrets.requireNotNull(body, MISSING_BODY_MESSAGE);
         ChannelMessage message = new ChannelMessage(clock.millis() / MILLIS_PER_SECOND,
                 UUID.randomUUID().toString(), body);
         SecretKey messageKey = cipher.newKey();
-        SealedData sealed = cipher.encrypt(messageKey, messageCodec.encode(message), ChannelAlgorithms.requestAad());
+        byte[] plaintext = messageCodec.encode(message);
+        SealedData sealed;
+        try {
+            sealed = cipher.encrypt(messageKey, plaintext, ChannelAlgorithms.requestAad());
+        } finally {
+            Secrets.wipe(plaintext);
+        }
         RequestFrame frame = new RequestFrame(KeyWrapper.wrap(messageKey, proxyKey), sealed);
 
         return new SealedRequest(frameCodec.encodeRequest(frame), messageKey);
