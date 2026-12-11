@@ -32,6 +32,7 @@ final class OrderJsonReader {
     private static final String CONTENT_FIELD = "content";
     private static final String SIGNATURE_FIELD = "requesterSignature";
     private static final String PUBLIC_KEY_FIELD = "requesterPublicKey";
+    private static final int MAX_DOCUMENTS = 3;
     private static final String INCOMPLETE_MESSAGE = "El servidor devolvió una orden incompleta.";
 
     private OrderJsonReader() {
@@ -56,8 +57,12 @@ final class OrderJsonReader {
     }
 
     private static List<ReceivedDocument> documentsOf(JsonObject data) throws ServerCallException {
+        JsonArray array = arrayOf(data, DOCUMENTS_FIELD);
+        if (array.size() == 0 || array.size() > MAX_DOCUMENTS) {
+            throw incomplete();
+        }
         List<ReceivedDocument> documents = new ArrayList<>();
-        for (JsonElement element : arrayOf(data, DOCUMENTS_FIELD)) {
+        for (JsonElement element : array) {
             JsonObject document = objectOf(element);
             documents.add(new ReceivedDocument(required(document, NAME_FIELD), required(document, HASH_FIELD),
                     decoded(document, CONTENT_FIELD)));

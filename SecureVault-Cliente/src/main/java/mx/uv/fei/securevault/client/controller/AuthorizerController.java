@@ -2,9 +2,6 @@ package mx.uv.fei.securevault.client.controller;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.StringJoiner;
 import java.util.function.Function;
 
@@ -17,11 +14,11 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.stage.DirectoryChooser;
 import mx.uv.fei.securevault.client.crypto.RequesterSignatureCheck;
-import mx.uv.fei.securevault.client.crypto.SignatureVerdict;
 import mx.uv.fei.securevault.client.domain.OrderDetail;
 import mx.uv.fei.securevault.client.domain.PendingOrder;
 import mx.uv.fei.securevault.client.domain.PendingOrderList;
 import mx.uv.fei.securevault.client.domain.ReceivedDocument;
+import mx.uv.fei.securevault.client.domain.ReviewedOrder;
 import mx.uv.fei.securevault.client.navigation.BackgroundWork;
 import mx.uv.fei.securevault.client.navigation.ViewNavigator;
 import mx.uv.fei.securevault.client.network.ServerCallException;
@@ -46,18 +43,11 @@ public class AuthorizerController {
     private static final String CHOOSE_FOLDER_TITLE = "Elegir carpeta para guardar los documentos";
     private static final String HASH_SEPARATOR = "\n";
     private static final String NAME_SEPARATOR = ", ";
-    private static final int SESSION_REJECTED_CODE = 100;
-    private static final int PERMISSION_DENIED_CODE = 200;
-    private static final int INVALID_INPUT_CODE = 300;
-    private static final int INTEGRITY_FAILURE_CODE = 400;
-    private static final int SERVER_FAILURE_CODE = 500;
-    private static final Map<Integer, String> REJECTION_TEXTS = rejectionTexts();
 
     private final ViewNavigator navigator;
     private final UserSession session;
     private final AuthorizerService authorizerService;
-    private OrderDetail shownOrder;
-    private SignatureVerdict shownVerdict;
+    private ReviewedOrder shownOrder;
 
     @FXML
     private Label sessionUserLabel;
@@ -106,16 +96,6 @@ public class AuthorizerController {
         this.authorizerService = authorizerService;
     }
 
-    private static Map<Integer, String> rejectionTexts() {
-        Map<Integer, String> texts = new HashMap<>();
-        texts.put(PERMISSION_DENIED_CODE, "Tu usuario no puede decidir esta orden.");
-        texts.put(INVALID_INPUT_CODE, "La orden ya no existe o ya no está pendiente. Actualiza la lista.");
-        texts.put(INTEGRITY_FAILURE_CODE, "La orden no pasó la revisión de integridad del servidor.");
-        texts.put(SERVER_FAILURE_CODE, "El servidor no pudo completar la petición. Intenta más tarde.");
-
-        return Collections.unmodifiableMap(texts);
-    }
-
     @FXML
     private void initialize() {
         sessionUserLabel.setText(session.getSummary());
@@ -162,15 +142,25 @@ public class AuthorizerController {
         if (selected != null) {
             setBusy(true);
             statusLabel.setText(LOADING_ORDER_TEXT);
-            BackgroundWork.run(() -> authorizerService.getOrder(session, selected.getFolio()), this::showOrder,
-                    this::requestFailed);
+            BackgroundWork.run(() -> reviewOrder(selected.getFolio()), this::showOrder, this::orderNotLoaded);
         }
     }
 
-    private void showOrder(OrderDetail order) {
+    private ReviewedOrder reviewOrder(String folio) throws ServerCallException {
+        OrderDetail order = authorizerService.getOrder(session, folio);
+
+        return new ReviewedOrder(order, RequesterSignatureCheck.verify(order));
+    }
+
+    private void orderNotLoaded(ServerCallException failure) {
+        requestFailed(failure);
+        pendingOrdersTableView.getSelectionModel().clearSelection();
+    }
+
+    private void showOrder(ReviewedOrder reviewed) {
         setBusy(false);
-        shownOrder = order;
-        shownVerdict = RequesterSignatureCheck.verify(order);
+        shownOrder = reviewed;
+        OrderDetail order = reviewed.getOrder();
         folioLabel.setText(order.getFolio());
         requesterLabel.setText(order.getRequester());
         amountLabel.setText(order.getAmount());
@@ -178,9 +168,9 @@ public class AuthorizerController {
         descriptionTextArea.setText(order.getDescription());
         documentNameLabel.setText(joinedNames(order));
         documentHashLabel.setText(joinedHashes(order));
-        requesterSignatureLabel.setText(shownVerdict.getDisplayText());
-        openDocumentButton.setDisable(false);
-        statusLabel.setText(decisionHintFor(order, shownVerdict));
+        requesterSignatureLabel.setText(reviewed.getVerdict().getDisplayText());
+        openDocumentButton.setDisable(!reviewed.isTrusted());
+        statusLabel.setText(decisionHintFor(reviewed));
     }
 
     private static String joinedNames(OrderDetail order) {
@@ -201,12 +191,12 @@ public class AuthorizerController {
         return hashes.toString();
     }
 
-    private static String decisionHintFor(OrderDetail order, SignatureVerdict verdict) {
+    private static String decisionHintFor(ReviewedOrder reviewed) {
         String hint = "";
-        if (!order.isPending()) {
-            hint = NOT_PENDING_TEXT + order.getStatus();
-        } else if (verdict != SignatureVerdict.VALID) {
+        if (!reviewed.isTrusted()) {
             hint = NOT_TRUSTED_TEXT;
+        } else if (!reviewed.getOrder().isPending()) {
+            hint = NOT_PENDING_TEXT + reviewed.getOrder().getStatus();
         }
 
         return hint;
@@ -215,7 +205,7 @@ public class AuthorizerController {
     @FXML
     private void openSupportingDocument() {
         File folder = createFolderChooser().showDialog(openDocumentButton.getScene().getWindow());
-        if (folder != null && shownOrder != null) {
+        if (folder != null && shownOrder != null && shownOrder.isTrusted()) {
             exportDocuments(folder);
         }
     }
@@ -229,9 +219,7 @@ public class AuthorizerController {
 
     private void exportDocuments(File folder) {
         try {
-            for (ReceivedDocument document : shownOrder.getDocuments()) {
-                DocumentExporter.export(document, folder.toPath());
-            }
+            DocumentExporter.exportAll(shownOrder.getOrder().getDocuments(), folder.toPath());
             statusLabel.setText(SAVED_TEXT + folder.getAbsolutePath());
         } catch (IllegalArgumentException e) {
             statusLabel.setText(e.getMessage());
@@ -250,16 +238,15 @@ public class AuthorizerController {
 
     private void requestFailed(ServerCallException failure) {
         setBusy(false);
-        if (failure.getCode() == SESSION_REJECTED_CODE) {
+        if (failure.getCode() == AuthorizerMessages.SESSION_REJECTED_CODE) {
             navigator.showLogin(SESSION_EXPIRED_TEXT);
         } else {
-            statusLabel.setText(REJECTION_TEXTS.getOrDefault(failure.getCode(), failure.getMessage()));
+            statusLabel.setText(AuthorizerMessages.textFor(failure));
         }
     }
 
     private void clearDetail() {
         shownOrder = null;
-        shownVerdict = null;
         folioLabel.setText(EMPTY_TEXT);
         requesterLabel.setText(EMPTY_TEXT);
         amountLabel.setText(EMPTY_TEXT);

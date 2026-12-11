@@ -1,0 +1,35 @@
+package mx.uv.fei.securevault.client.controller;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+import mx.uv.fei.securevault.client.network.ServerCallException;
+
+
+final class AuthorizerMessages {
+
+    static final int SESSION_REJECTED_CODE = 100;
+    private static final int PERMISSION_DENIED_CODE = 200;
+    private static final int INVALID_INPUT_CODE = 300;
+    private static final int INTEGRITY_FAILURE_CODE = 400;
+    private static final int SERVER_FAILURE_CODE = 500;
+    private static final Map<Integer, String> TEXTS = texts();
+
+    private AuthorizerMessages() {
+    }
+
+    private static Map<Integer, String> texts() {
+        Map<Integer, String> texts = new HashMap<>();
+        texts.put(PERMISSION_DENIED_CODE, "Tu usuario no tiene permiso de autorizador para esta orden.");
+        texts.put(INVALID_INPUT_CODE, "La orden ya no existe o ya no está pendiente. Actualiza la lista.");
+        texts.put(INTEGRITY_FAILURE_CODE, "La orden no pasó la revisión de integridad del servidor.");
+        texts.put(SERVER_FAILURE_CODE, "El servidor no pudo completar la petición. Intenta más tarde.");
+
+        return Collections.unmodifiableMap(texts);
+    }
+
+    static String textFor(ServerCallException failure) {
+        return TEXTS.getOrDefault(failure.getCode(), failure.getMessage());
+    }
+}

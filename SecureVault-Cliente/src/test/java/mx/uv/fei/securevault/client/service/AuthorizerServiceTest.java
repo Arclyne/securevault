@@ -103,6 +103,24 @@ class AuthorizerServiceTest {
         assertThrows(ServerCallException.class, () -> service.getOrder(session(), FOLIO));
     }
 
+    @Test
+    void getOrder_NoDocuments_IsRejected() {
+        JsonObject answer = detailAnswer(FOLIO, ENCODED_CONTENT);
+        answer.add("documents", new JsonArray());
+        AuthorizerService service = new AuthorizerService(new RecordingChannel(answer));
+
+        assertThrows(ServerCallException.class, () -> service.getOrder(session(), FOLIO));
+    }
+
+    @Test
+    void listPendingOrders_SkippedNotNumber_IsRejected() {
+        JsonObject answer = pendingAnswer();
+        answer.addProperty("skipped", "dos");
+        AuthorizerService service = new AuthorizerService(new RecordingChannel(answer));
+
+        assertThrows(ServerCallException.class, () -> service.listPendingOrders(session()));
+    }
+
     private static UserSession session() {
         return new UserSession("autorizador1", Role.AUTHORIZER, TOKEN);
     }

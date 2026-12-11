@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.client.storage;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
@@ -9,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import mx.uv.fei.securevault.client.domain.ReceivedDocument;
 import org.junit.jupiter.api.Test;
@@ -23,32 +26,65 @@ class DocumentExporterTest {
     Path folder;
 
     @Test
-    void export_PlainName_WritesContent() throws IOException {
-        Path written = DocumentExporter.export(documentNamed("factura.pdf"), folder);
+    void exportAll_PlainName_WritesContent() throws IOException {
+        Path written = DocumentExporter.exportAll(listOf("factura.pdf"), folder).get(0);
 
         assertArrayEquals(CONTENT, Files.readAllBytes(written));
     }
 
     @Test
-    void export_NameWithFolders_StaysInChosenFolder() throws IOException {
-        Path written = DocumentExporter.export(documentNamed("../../factura.pdf"), folder);
+    void exportAll_NameWithFolders_StaysInChosenFolder() throws IOException {
+        Path written = DocumentExporter.exportAll(listOf("../../factura.pdf"), folder).get(0);
 
         assertEquals(folder, written.getParent());
     }
 
     @Test
-    void export_ExistingFile_DoesNotOverwrite() throws IOException {
+    void exportAll_ExistingFile_DoesNotOverwrite() throws IOException {
         Files.write(folder.resolve("factura.pdf"), new byte[]{1});
-        ReceivedDocument document = documentNamed("factura.pdf");
+        List<ReceivedDocument> documents = listOf("factura.pdf");
 
-        assertThrows(FileAlreadyExistsException.class, () -> DocumentExporter.export(document, folder));
+        assertThrows(FileAlreadyExistsException.class, () -> DocumentExporter.exportAll(documents, folder));
     }
 
     @Test
-    void export_ParentFolderName_IsRejected() {
-        ReceivedDocument document = documentNamed("..");
+    void exportAll_ParentFolderName_IsRejected() {
+        List<ReceivedDocument> documents = listOf("..");
 
-        assertThrows(IllegalArgumentException.class, () -> DocumentExporter.export(document, folder));
+        assertThrows(IllegalArgumentException.class, () -> DocumentExporter.exportAll(documents, folder));
+    }
+
+    @Test
+    void exportAll_RepeatedNames_IsRejected() {
+        List<ReceivedDocument> documents = listOf("factura.pdf", "factura.pdf");
+
+        assertThrows(IllegalArgumentException.class, () -> DocumentExporter.exportAll(documents, folder));
+    }
+
+    @Test
+    void exportAll_SecondTargetExists_WritesNothing() throws IOException {
+        Files.write(folder.resolve("b.pdf"), new byte[]{1});
+
+        assertFalse(firstFileExistsAfterExport());
+    }
+
+    private boolean firstFileExistsAfterExport() throws IOException {
+        try {
+            DocumentExporter.exportAll(listOf("a.pdf", "b.pdf"), folder);
+        } catch (FileAlreadyExistsException e) {
+            return Files.exists(folder.resolve("a.pdf"));
+        }
+
+        return true;
+    }
+
+    private static List<ReceivedDocument> listOf(String... names) {
+        List<ReceivedDocument> documents = new ArrayList<>();
+        for (String name : names) {
+            documents.add(documentNamed(name));
+        }
+
+        return documents;
     }
 
     private static ReceivedDocument documentNamed(String name) {
