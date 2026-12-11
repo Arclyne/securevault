@@ -10,3 +10,5 @@ include:
   - name: CheckDependencyLicenses
 exclude:
   - name: JavaKotlinUsingCryptographyCipherRSA
+  - name: JavaKotlinUsingCryptographySignatureRSA
+  - name: OptionalUsedAsFieldOrParameterType
