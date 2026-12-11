@@ -1,0 +1,109 @@
+package mx.uv.fei.securevault.core.order;
+
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import mx.uv.fei.securevault.core.domain.Folio;
+import mx.uv.fei.securevault.core.domain.OrderStatus;
+
+
+final class StoredOrderRepository implements OrderLookup {
+
+    private static final String SQL_FIND_PENDING =
+            "SELECT o.folio, u.usuario, o.monto_cifrado, o.fecha_creacion FROM ordenes o "
+                    + "JOIN usuarios u ON u.id = o.solicitante_id WHERE o.estado = ? "
+                    + "ORDER BY o.fecha_creacion, o.id LIMIT ?";
+    private static final String SQL_FIND_ORDER =
+            "SELECT o.id, o.folio, u.usuario, u.llave_publica, o.monto_cifrado, o.beneficiario_cifrado, "
+                    + "o.descripcion_cifrada, o.firma_solicitante, o.fecha_creacion, o.estado FROM ordenes o "
+                    + "JOIN usuarios u ON u.id = o.solicitante_id WHERE o.folio = ?";
+    private static final String SQL_FIND_DOCUMENTS =
+            "SELECT indice, nombre_cifrado, hash, contenido_cifrado FROM orden_documentos "
+                    + "WHERE orden_id = ? ORDER BY indice";
+    private static final int STATUS_PARAMETER = 1;
+    private static final int LIMIT_PARAMETER = 2;
+    private static final int FOLIO_PARAMETER = 1;
+    private static final int ORDER_ID_PARAMETER = 1;
+    private static final String ID_COLUMN = "id";
+    private static final String FOLIO_COLUMN = "folio";
+    private static final String REQUESTER_COLUMN = "usuario";
+    private static final String PUBLIC_KEY_COLUMN = "llave_publica";
+    private static final String AMOUNT_COLUMN = "monto_cifrado";
+    private static final String BENEFICIARY_COLUMN = "beneficiario_cifrado";
+    private static final String DESCRIPTION_COLUMN = "descripcion_cifrada";
+    private static final String SIGNATURE_COLUMN = "firma_solicitante";
+    private static final String CREATED_AT_COLUMN = "fecha_creacion";
+    private static final String STATUS_COLUMN = "estado";
+    private static final String INDEX_COLUMN = "indice";
+    private static final String NAME_COLUMN = "nombre_cifrado";
+    private static final String HASH_COLUMN = "hash";
+    private static final String CONTENT_COLUMN = "contenido_cifrado";
+
+    @Override
+    public List<StoredSummary> findPending(Connection connection, int limit) throws SQLException {
+        List<StoredSummary> summaries = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_PENDING)) {
+            statement.setString(STATUS_PARAMETER, OrderStatus.PENDING.getDatabaseValue());
+            statement.setInt(LIMIT_PARAMETER, limit);
+            try (ResultSet row = statement.executeQuery()) {
+                while (row.next()) {
+                    summaries.add(readSummary(row));
+                }
+            }
+        }
+
+        return summaries;
+    }
+
+    @Override
+    public Optional<StoredOrder> findByFolio(Connection connection, Folio folio) throws SQLException {
+        Optional<StoredOrder> order = Optional.empty();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_ORDER)) {
+            statement.setString(FOLIO_PARAMETER, folio.getValue());
+            try (ResultSet row = statement.executeQuery()) {
+                if (row.next()) {
+                    order = Optional.of(readOrder(connection, row));
+                }
+            }
+        }
+
+        return order;
+    }
+
+    private StoredOrder readOrder(Connection connection, ResultSet row) throws SQLException {
+        return new StoredOrder(readSummary(row), Optional.ofNullable(row.getBytes(PUBLIC_KEY_COLUMN)),
+                row.getBytes(BENEFICIARY_COLUMN), row.getBytes(DESCRIPTION_COLUMN), row.getBytes(SIGNATURE_COLUMN),
+                row.getString(STATUS_COLUMN), findDocuments(connection, row.getLong(ID_COLUMN)));
+    }
+
+    private List<StoredDocument> findDocuments(Connection connection, long orderId) throws SQLException {
+        List<StoredDocument> documents = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_DOCUMENTS)) {
+            statement.setLong(ORDER_ID_PARAMETER, orderId);
+            try (ResultSet row = statement.executeQuery()) {
+                while (row.next()) {
+                    documents.add(new StoredDocument(row.getInt(INDEX_COLUMN), row.getBytes(NAME_COLUMN),
+                            row.getString(HASH_COLUMN), row.getBytes(CONTENT_COLUMN)));
+                }
+            }
+        }
+
+        return documents;
+    }
+
+    private static StoredSummary readSummary(ResultSet row) throws SQLException {
+        Instant createdAt = row.getObject(CREATED_AT_COLUMN, LocalDateTime.class).toInstant(ZoneOffset.UTC);
+
+        return new StoredSummary(row.getString(FOLIO_COLUMN), row.getString(REQUESTER_COLUMN),
+                row.getBytes(AMOUNT_COLUMN), createdAt);
+    }
+}

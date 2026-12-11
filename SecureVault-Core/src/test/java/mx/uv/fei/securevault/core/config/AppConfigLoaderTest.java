@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.core.config;
 
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -15,6 +16,8 @@ import java.util.Map;
 import java.util.function.Function;
 
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
+import mx.uv.fei.securevault.core.security.FieldCipher;
+import mx.uv.fei.securevault.core.security.TestSecretKeys;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -52,6 +55,7 @@ public class AppConfigLoaderTest {
     private static final String INVALID_ACCESS_KEY_ID = "proxy 01";
     private static final String SHORT_PROXY_KEY = "c2hvcnQta2V5";
     private static final String NOT_BASE64_PROXY_KEY = "%%%not-base64%%%";
+    private static final int LIMITED_POLICY_KEY_BITS = 128;
     private static final String EMPTY_VALUE = "";
     private static final String NON_NUMERIC_VALUE = "abc";
     private static final String OUT_OF_RANGE_PORT = "70000";
@@ -368,6 +372,108 @@ public class AppConfigLoaderTest {
     }
 
     @Test
+    public void load_ValidEnvironment_ReadsDataKey() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertArrayEquals(TestSecretKeys.dataKey().getEncoded(), config.getDataKey().getEncoded());
+    }
+
+    @Test
+    public void load_ValidEnvironment_BuildsAesDataKey() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(FieldCipher.ALGORITHM, config.getDataKey().getAlgorithm());
+    }
+
+    @Test
+    public void load_MissingDataKeyVariable_ThrowsConfigException() throws Exception {
+        assertInvalidWithoutVariable(AppConfigLoader.DATA_KEY_VARIABLE);
+    }
+
+    @Test
+    public void load_DataKeyOneByteShort_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.DATA_KEY_VARIABLE, encodedKeyOf(FieldCipher.KEY_BYTES - 1));
+    }
+
+    @Test
+    public void load_DataKeyOneByteLong_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.DATA_KEY_VARIABLE, encodedKeyOf(FieldCipher.KEY_BYTES + 1));
+    }
+
+    @Test
+    public void load_DataKeyNotBase64_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.DATA_KEY_VARIABLE, NOT_BASE64_PROXY_KEY);
+    }
+
+    @Test
+    public void requireAesKeySupport_LimitedPolicy_ThrowsConfigException() {
+        assertThrows(ConfigException.class, () -> AppConfigLoader.requireAesKeySupport(LIMITED_POLICY_KEY_BITS));
+    }
+
+    @Test
+    public void requireAesKeySupport_PolicyAllowingDataKey_DoesNotThrow() {
+        assertDoesNotThrow(() -> AppConfigLoader.requireAesKeySupport(FieldCipher.KEY_BITS));
+    }
+
+    @Test
+    public void load_SecurityLogKeyEqualToProxyKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE, TestProxySigner.ENCODED_KEY);
+    }
+
+    @Test
+    public void load_TokenKeyEqualToProxyKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.TOKEN_KEY_VARIABLE, TestProxySigner.ENCODED_KEY);
+    }
+
+    @Test
+    public void load_TokenKeyEqualToSecurityLogKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.TOKEN_KEY_VARIABLE, AUDIT_LOG_KEY);
+    }
+
+    @Test
+    public void load_ProxyKeyEqualToDataKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.PROXY_KEY_VARIABLE, TestSecretKeys.ENCODED_DATA_KEY);
+    }
+
+    @Test
+    public void load_SecurityLogKeyEqualToDataKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE, TestSecretKeys.ENCODED_DATA_KEY);
+    }
+
+    @Test
+    public void load_TokenKeyEqualToDataKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.TOKEN_KEY_VARIABLE, TestSecretKeys.ENCODED_DATA_KEY);
+    }
+
+    @Test
+    public void load_ValidEnvironment_ReadsTokenKey() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertArrayEquals(TestSecretKeys.tokenKey().getEncoded(), config.getTokenKey().getEncoded());
+    }
+
+    @Test
+    public void load_TokenKeyOfMinimumLength_ReadsTokenKey() throws Exception {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.put(AppConfigLoader.TOKEN_KEY_VARIABLE, encodedKeyOf(AppConfigLoader.MINIMUM_HMAC_KEY_BYTES));
+
+        AppConfig config = AppConfigLoader.load(configFile.toString(), variables::get);
+
+        assertEquals(AppConfigLoader.MINIMUM_HMAC_KEY_BYTES, config.getTokenKey().getEncoded().length);
+    }
+
+    @Test
+    public void load_MissingTokenKeyVariable_ThrowsConfigException() throws Exception {
+        assertInvalidWithoutVariable(AppConfigLoader.TOKEN_KEY_VARIABLE);
+    }
+
+    @Test
+    public void load_ShortTokenKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.TOKEN_KEY_VARIABLE, SHORT_PROXY_KEY);
+    }
+
+    @Test
     public void load_ValidFile_ReadsSecurityLogAnchorPath() throws Exception {
         AppConfig config = loadValid(validProperties());
 
@@ -498,6 +604,10 @@ public class AppConfigLoaderTest {
         assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), environment));
     }
 
+    private static String encodedKeyOf(int length) {
+        return Base64.getEncoder().encodeToString(new byte[length]);
+    }
+
     private AppConfig loadValid(Map<String, String> properties) throws IOException, ConfigException {
         Path configFile = writeConfig(properties);
 
@@ -541,6 +651,8 @@ public class AppConfigLoaderTest {
         variables.put(AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE, KEYSTORE_PASSWORD);
         variables.put(AppConfigLoader.PROXY_KEY_VARIABLE, TestProxySigner.ENCODED_KEY);
         variables.put(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE, AUDIT_LOG_KEY);
+        variables.put(AppConfigLoader.DATA_KEY_VARIABLE, TestSecretKeys.ENCODED_DATA_KEY);
+        variables.put(AppConfigLoader.TOKEN_KEY_VARIABLE, TestSecretKeys.ENCODED_TOKEN_KEY);
 
         return variables;
     }

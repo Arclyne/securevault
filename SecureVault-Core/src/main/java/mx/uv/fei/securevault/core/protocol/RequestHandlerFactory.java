@@ -6,9 +6,18 @@ import java.util.EnumMap;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.order.OrderIntake;
+import mx.uv.fei.securevault.core.order.OrderReader;
+import mx.uv.fei.securevault.core.security.FieldCipher;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
+import mx.uv.fei.securevault.core.security.SignatureVerifier;
+import mx.uv.fei.securevault.core.security.TotpVerifier;
+import mx.uv.fei.securevault.core.session.RevokedTokenRepository;
+import mx.uv.fei.securevault.core.session.SessionAuthenticator;
+import mx.uv.fei.securevault.core.session.TokenCodec;
 import mx.uv.fei.securevault.core.user.LoginService;
+import mx.uv.fei.securevault.core.user.SecondFactor;
 import mx.uv.fei.securevault.core.user.UserRepository;
 
 
@@ -22,25 +31,32 @@ public final class RequestHandlerFactory {
                 new MessageAuthenticator(config.getProxyKey()));
         ReplayGuard replayGuard = new ReplayGuard(clock, config.getProxyMaxClockSkewSeconds(),
                 ReplayGuard.DEFAULT_MAX_REMEMBERED_NONCES);
-
-        return new RequestHandler(proxyAuthenticator, replayGuard,
-                new RequestDispatcher(registerHandlers(config, clock, auditTrail)),
-                new TraceIdGenerator(), auditTrail);
-    }
-
-    private static LoginService loginServiceFor(AppConfig config, Clock clock) {
-        PasswordHasher hasher = new PasswordHasher(PasswordHasher.DEFAULT_MAX_CONCURRENT_HASHES,
-                PasswordHasher.DEFAULT_PERMIT_WAIT_MILLIS);
-
-        return new LoginService(new UserRepository(new DatabaseConnectionFactory(config)), hasher, clock);
-    }
-
-    private static EnumMap<Action, ActionHandler> registerHandlers(AppConfig config, Clock clock,
-                                                                   AuditTrail auditTrail) {
+        DatabaseConnectionFactory connectionFactory = new DatabaseConnectionFactory(config);
+        UserRepository users = new UserRepository(connectionFactory);
+        RevokedTokenRepository revocations = new RevokedTokenRepository(connectionFactory);
+        TokenCodec tokenCodec = new TokenCodec(config.getTokenKey(), clock);
+        SessionGate sessionGate = new SessionGate(new SessionAuthenticator(tokenCodec, revocations, users));
         EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
         handlers.put(Action.PING, new PingHandler());
-        handlers.put(Action.LOGIN, new LoginHandler(loginServiceFor(config, clock), auditTrail));
+        FieldCipher cipher = new FieldCipher(config.getDataKey());
+        handlers.put(Action.LOGIN, new LoginHandler(loginServiceFor(users, cipher, clock), tokenCodec, auditTrail));
+        handlers.put(Action.LOGOUT, new LogoutHandler(revocations, auditTrail));
+        SignatureVerifier verifier = new SignatureVerifier();
+        handlers.put(Action.CREATE_ORDER, new CreateOrderHandler(clock, new OrderIntake(cipher, verifier), auditTrail));
+        OrderReader orders = new OrderReader(connectionFactory, cipher, verifier);
+        TraceIdGenerator traceIdGenerator = new TraceIdGenerator();
+        handlers.put(Action.LIST_PENDING_ORDERS, new ListPendingOrdersHandler(orders, auditTrail, traceIdGenerator));
+        handlers.put(Action.GET_ORDER, new GetOrderHandler(orders));
 
-        return handlers;
+        return new RequestHandler(proxyAuthenticator, replayGuard, sessionGate, new RequestDispatcher(handlers),
+                traceIdGenerator, auditTrail);
+    }
+
+    private static LoginService loginServiceFor(UserRepository users, FieldCipher cipher, Clock clock) {
+        PasswordHasher hasher = new PasswordHasher(PasswordHasher.DEFAULT_MAX_CONCURRENT_HASHES,
+                PasswordHasher.DEFAULT_PERMIT_WAIT_MILLIS);
+        SecondFactor secondFactor = new SecondFactor(cipher, new TotpVerifier());
+
+        return new LoginService(users, hasher, secondFactor, clock);
     }
 }

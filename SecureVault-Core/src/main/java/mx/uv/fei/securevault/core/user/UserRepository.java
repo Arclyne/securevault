@@ -21,7 +21,7 @@ public final class UserRepository implements CredentialStore {
 
     private static final String SQL_FIND_CREDENTIALS_BY_USERNAME =
             "SELECT u.id, r.nombre, u.password_hash, u.password_sal, u.password_iteraciones, "
-                    + "u.intentos_fallidos, u.bloqueado_hasta, u.activo "
+                    + "u.intentos_fallidos, u.bloqueado_hasta, u.activo, u.totp_secreto_cifrado "
                     + "FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.usuario = ?";
     private static final String SQL_RECORD_FAILED_LOGIN =
             "UPDATE usuarios SET intentos_fallidos = LAST_INSERT_ID(intentos_fallidos + 1), "
@@ -33,6 +33,9 @@ public final class UserRepository implements CredentialStore {
     private static final String SQL_RECORD_SUCCESSFUL_LOGIN =
             "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL "
                     + "WHERE id = ? AND activo = 1 AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
+    private static final String SQL_RECORD_TOTP_STEP =
+            "UPDATE usuarios SET totp_ultimo_paso = ? "
+                    + "WHERE id = ? AND activo = 1 AND (totp_ultimo_paso IS NULL OR totp_ultimo_paso < ?)";
     private static final String UTC_ZONE = "UTC";
     private static final int FAILED_THRESHOLD_PARAMETER = 1;
     private static final int FAILED_EXPONENT_BASE_PARAMETER = 2;
@@ -44,6 +47,9 @@ public final class UserRepository implements CredentialStore {
     private static final int UPDATED_ATTEMPTS_COLUMN = 1;
     private static final int SUCCESS_USER_ID_PARAMETER = 1;
     private static final int SUCCESS_NOW_PARAMETER = 2;
+    private static final int TOTP_STEP_PARAMETER = 1;
+    private static final int TOTP_USER_ID_PARAMETER = 2;
+    private static final int TOTP_PREVIOUS_STEP_PARAMETER = 3;
     private static final int ONE_ROW = 1;
     private static final String UNKNOWN_ROLE_MESSAGE = "Unknown role in the users table";
     private static final int USERNAME_PARAMETER = 1;
@@ -55,6 +61,7 @@ public final class UserRepository implements CredentialStore {
     private static final String FAILED_ATTEMPTS_COLUMN = "intentos_fallidos";
     private static final String LOCKED_UNTIL_COLUMN = "bloqueado_hasta";
     private static final String ACTIVE_COLUMN = "activo";
+    private static final String TOTP_SECRET_COLUMN = "totp_secreto_cifrado";
 
     private final DatabaseConnectionFactory connectionFactory;
 
@@ -103,6 +110,20 @@ public final class UserRepository implements CredentialStore {
         return updatedRows == ONE_ROW;
     }
 
+    @Override
+    public boolean recordTotpStep(long userId, long step) throws SQLException {
+        int updatedRows;
+        try (Connection connection = connectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement(SQL_RECORD_TOTP_STEP)) {
+            statement.setLong(TOTP_STEP_PARAMETER, step);
+            statement.setLong(TOTP_USER_ID_PARAMETER, userId);
+            statement.setLong(TOTP_PREVIOUS_STEP_PARAMETER, step);
+            updatedRows = statement.executeUpdate();
+        }
+
+        return updatedRows == ONE_ROW;
+    }
+
     private boolean incrementFailedAttempts(Connection connection, long userId, Instant now) throws SQLException {
         int updatedRows;
         Calendar utc = utcCalendar();
@@ -137,7 +158,8 @@ public final class UserRepository implements CredentialStore {
                 row.getInt(ITERATIONS_COLUMN));
 
         return new UserCredentials(row.getLong(ID_COLUMN), username, readRole(row), storedPassword,
-                row.getInt(FAILED_ATTEMPTS_COLUMN), readLockedUntil(row), row.getBoolean(ACTIVE_COLUMN));
+                row.getInt(FAILED_ATTEMPTS_COLUMN), readLockedUntil(row), row.getBoolean(ACTIVE_COLUMN),
+                Optional.ofNullable(row.getBytes(TOTP_SECRET_COLUMN)));
     }
 
     private Role readRole(ResultSet row) throws SQLException {

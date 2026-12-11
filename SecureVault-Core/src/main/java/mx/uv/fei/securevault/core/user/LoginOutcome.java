@@ -8,5 +8,7 @@ public enum LoginOutcome {
     INACTIVE,
     LOCKED,
     BAD_PASSWORD,
+    BAD_TOTP,
+    UNREADABLE_TOTP_SECRET,
     ACCOUNT_LOCKED
 }
