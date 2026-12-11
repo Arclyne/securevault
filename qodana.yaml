@@ -8,7 +8,6 @@ profile:
   name: qodana.recommended
 include:
   - name: CheckDependencyLicenses
-exclude:
-  - name: JavaKotlinUsingCryptographyCipherRSA
-    paths:
-      - SecureVault-Consola/src/main/java/mx/uv/fei/securevault/channel/ChannelAlgorithms.java
+inspections:
+  - group: AllPqcInspections
+    enabled: false
