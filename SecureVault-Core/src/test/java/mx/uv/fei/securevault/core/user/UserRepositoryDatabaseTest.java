@@ -40,7 +40,7 @@ import org.junit.jupiter.api.Test;
 public class UserRepositoryDatabaseTest {
 
     private static final String CONFIG_FILE = "config.properties";
-    private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
+    private static final String SKIP_MESSAGE = "SV_DB_PASSWORD is not set: skipping the MySQL test";
     private static final String LOCKED_USERNAME = "operador2";
     private static final String UNKNOWN_USERNAME = "nadie.registrado";
     private static final String SQL_LOCK_AT_FIXED_UTC_TIME =

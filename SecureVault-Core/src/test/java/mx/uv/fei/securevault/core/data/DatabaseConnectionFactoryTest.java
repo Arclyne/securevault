@@ -27,7 +27,7 @@ public class DatabaseConnectionFactoryTest {
     private static final int STATUS_VALUE_COLUMN = 2;
     private static final String EXPECTED_ROLE_COUNT = "3";
     private static final String TLS_PREFIX = "TLS";
-    private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
+    private static final String SKIP_MESSAGE = "SV_DB_PASSWORD is not set: skipping the MySQL test";
 
     private static AppConfig config;
 

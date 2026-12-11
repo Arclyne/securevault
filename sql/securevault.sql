@@ -37,9 +37,6 @@ CREATE TABLE ordenes (
     monto_cifrado VARBINARY(256) NOT NULL,
     beneficiario_cifrado VARBINARY(512) NOT NULL,
     descripcion_cifrada VARBINARY(2048) NOT NULL,
-    documento_nombre_cifrado VARBINARY(512) NOT NULL,
-    documento_hash CHAR(64) NOT NULL,
-    documento_cifrado MEDIUMBLOB NOT NULL,
     firma_solicitante VARBINARY(512) NOT NULL,
     fecha_creacion DATETIME(3) NOT NULL,
     estado ENUM('PENDIENTE', 'APROBADA', 'RECHAZADA') NOT NULL DEFAULT 'PENDIENTE',
@@ -57,7 +54,19 @@ CREATE TABLE ordenes (
         (estado = 'PENDIENTE' AND autorizador_id IS NULL AND firma_autorizador IS NULL AND fecha_decision IS NULL)
         OR (estado <> 'PENDIENTE' AND autorizador_id IS NOT NULL AND firma_autorizador IS NOT NULL AND fecha_decision IS NOT NULL)
     ),
-    CONSTRAINT ck_ordenes_documento_hash CHECK (REGEXP_LIKE(documento_hash, '^[0-9a-f]{64}$', 'c'))
+    CONSTRAINT ck_ordenes_folio CHECK (REGEXP_LIKE(folio, '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', 'c'))
+) ENGINE=InnoDB;
+
+CREATE TABLE orden_documentos (
+    orden_id BIGINT UNSIGNED NOT NULL,
+    indice TINYINT UNSIGNED NOT NULL,
+    nombre_cifrado VARBINARY(512) NOT NULL,
+    hash CHAR(64) NOT NULL,
+    contenido_cifrado MEDIUMBLOB NOT NULL,
+    PRIMARY KEY (orden_id, indice),
+    CONSTRAINT fk_orden_documentos_orden FOREIGN KEY (orden_id) REFERENCES ordenes (id),
+    CONSTRAINT ck_orden_documentos_indice CHECK (indice BETWEEN 1 AND 3),
+    CONSTRAINT ck_orden_documentos_hash CHECK (REGEXP_LIKE(hash, '^[0-9a-f]{64}$', 'c'))
 ) ENGINE=InnoDB;
 
 CREATE TABLE tokens_revocados (
@@ -105,5 +114,6 @@ GRANT SELECT ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
 GRANT UPDATE (password_hash, password_sal, password_iteraciones, llave_publica, totp_secreto_cifrado, totp_ultimo_paso, intentos_fallidos, bloqueado_hasta) ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON securevault.ordenes TO 'securevault_app'@'127.0.0.1';
 GRANT UPDATE (estado, autorizador_id, firma_autorizador, fecha_decision) ON securevault.ordenes TO 'securevault_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON securevault.orden_documentos TO 'securevault_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON securevault.tokens_revocados TO 'securevault_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON securevault.bitacora_seguridad TO 'securevault_app'@'127.0.0.1';

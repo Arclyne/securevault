@@ -25,15 +25,19 @@ El script borra y vuelve a crear la base `securevault` y el usuario `securevault
 
 ## Migraciones
 
-Si la base ya estaba cargada antes de un cambio al script, se aplica la migración en lugar de recargar todo:
+Si la base ya estaba cargada antes de un cambio al script, se aplican las migraciones que falten, en orden, en lugar de recargar todo:
 
 ```
 mysql -u root -p < sql/migraciones/001-bitacora-hash-anterior-unico.sql
+mysql -u root -p < sql/migraciones/002-orden-documentos.sql
 ```
 
 | Migración | Cambio |
 |---|---|
 | `001-bitacora-hash-anterior-unico.sql` | `UNIQUE` en `hash_anterior` de `bitacora_seguridad`, para que la cadena no se bifurque |
+| `002-orden-documentos.sql` | Hasta 3 documentos por orden en `orden_documentos`; quita las columnas `documento_*` de `ordenes` y exige el folio en minúsculas |
+
+La 002 borra las columnas de documento de `ordenes`, así que se detiene sin cambiar nada si ya hay órdenes guardadas; en ese caso se recarga `securevault.sql` completo. Se puede volver a correr: lo que ya está aplicado lo salta.
 
 ## Tablas
 
@@ -41,7 +45,8 @@ mysql -u root -p < sql/migraciones/001-bitacora-hash-anterior-unico.sql
 |---|---|
 | `roles` | OPERADOR, AUTORIZADOR, AUDITOR |
 | `usuarios` | hash PBKDF2WithHmacSHA256 con sal e iteraciones, rol, llave pública RSA, secreto TOTP cifrado, intentos fallidos y bloqueo |
-| `ordenes` | monto, beneficiario, descripción y documento cifrados con AES; hash SHA-256 del documento; firmas SHA256withRSA del solicitante y del autorizador; estado |
+| `ordenes` | folio, monto, beneficiario y descripción cifrados con AES; firmas SHA256withRSA del solicitante y del autorizador; estado |
+| `orden_documentos` | hasta 3 documentos por orden: nombre y contenido cifrados con AES, hash SHA-256 en claro para el auditor |
 | `tokens_revocados` | `jti` de tokens cerrados antes de expirar |
 | `bitacora_seguridad` | eventos con cadena SHA-256 (`hash_anterior`, `hash_actual`) |
 
@@ -49,6 +54,9 @@ Reglas dentro de la base:
 
 - `ck_ordenes_segregacion`: el autorizador nunca puede ser el solicitante.
 - `ck_ordenes_decision`: una orden pendiente no tiene autorizador ni firma; una decidida tiene los tres datos.
+- `ck_ordenes_folio`: el folio es un UUID en minúsculas. La colación `utf8mb4_0900_ai_ci` no distingue mayúsculas, y el folio forma parte de los datos asociados del cifrado.
+- `orden_documentos`: la llave primaria (`orden_id`, `indice`) y `ck_orden_documentos_indice` (de 1 a 3) limitan cada orden a 3 documentos como máximo; `ck_orden_documentos_hash` exige el SHA-256 en hexadecimal minúsculo. La base no impide una orden sin documentos ni índices salteados: eso lo revisa el Core al crear, decidir y verificar la orden.
+- Cada campo cifrado va ligado a su tabla, columna y fila (AES-GCM con datos asociados). Para los documentos la fila es `<folio>/<indice>`: un documento copiado a otro índice u otra orden ya no se descifra.
 - Nombres de usuario solo `a-z`, `0-9`, `.` y `_`, de 3 a 30 caracteres.
 
 ## Usuario de menor privilegio `securevault_app`
@@ -58,6 +66,7 @@ Reglas dentro de la base:
 | `roles` | SELECT |
 | `usuarios` | SELECT; UPDATE solo en contraseña, llave pública, TOTP, intentos y bloqueo |
 | `ordenes` | SELECT, INSERT; UPDATE solo en `estado`, `autorizador_id`, `firma_autorizador`, `fecha_decision` |
+| `orden_documentos` | SELECT, INSERT |
 | `tokens_revocados` | SELECT, INSERT |
 | `bitacora_seguridad` | SELECT, INSERT |
 
@@ -100,6 +109,14 @@ mysql -u root -p < sql/totp-usuarios.sql
 - Los dos archivos están en `.gitignore`. El programa no los sobrescribe: para generar otros, primero se borran.
 - Cada carga del archivo invalida los secretos anteriores. Volver a cargar `securevault.sql` los borra todos.
 - La hora del servidor y la del celular deben estar sincronizadas.
+
+## Pruebas con MySQL y demostración
+
+Las pruebas `*DatabaseTest` del Core se corren solo si `SV_DB_PASSWORD` está definida (las de la bitácora piden además `SV_LOG_KEY`); sin ella se omiten. Escriben en la base con `securevault_app`, que no puede borrar, así que dejan órdenes de prueba, tokens revocados y filas de bitácora. Antes de la demostración:
+
+1. Recargar `securevault.sql` y guardar la contraseña nueva en `SV_DB_PASSWORD`.
+2. Volver a cargar los secretos TOTP (sección siguiente).
+3. Borrar el archivo ancla de la bitácora (`security.log.anchor.file` en `config.properties`), porque la cadena vuelve a empezar vacía.
 
 ## Comprobar permisos
 

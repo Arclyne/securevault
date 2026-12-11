@@ -35,7 +35,7 @@ public class AuditChainDatabaseTest {
 
     private static final String CONFIG_FILE = "config.properties";
     private static final String ANCHOR_FILE = "security-log.anchor";
-    private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD o SV_LOG_KEY: se omite la prueba con MySQL";
+    private static final String SKIP_MESSAGE = "SV_DB_PASSWORD or SV_LOG_KEY is not set: skipping the MySQL test";
     private static final String NON_UTC_ZONE = "America/Mexico_City";
     private static final String UTC_ZONE = "UTC";
     private static final String TRACE_ID = "0A1B2C3D";

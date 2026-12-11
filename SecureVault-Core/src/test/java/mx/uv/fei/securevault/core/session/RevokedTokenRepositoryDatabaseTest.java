@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
 public class RevokedTokenRepositoryDatabaseTest {
 
     private static final String CONFIG_FILE = "config.properties";
-    private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
+    private static final String SKIP_MESSAGE = "SV_DB_PASSWORD is not set: skipping the MySQL test";
     private static final String SEEDED_USER = "operador1";
     private static final Instant NOW = Instant.parse("2026-12-11T17:00:00Z");
 
