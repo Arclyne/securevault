@@ -11,6 +11,7 @@ import java.security.KeyStore;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.cert.Certificate;
+import mx.uv.fei.securevault.client.domain.Username;
 
 
 public final class UserKeyStore {
@@ -40,10 +41,18 @@ public final class UserKeyStore {
 
     private static KeyStore load(String username, char[] password)
             throws IOException, GeneralSecurityException {
+
+        Username validatedUsername = new Username(username);
+        String validUsername = validatedUsername.getValue();
+
+        Path keyStorePath = KEYSTORE_FOLDER.resolve(validUsername + ".p12");
+
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        try (InputStream input = Files.newInputStream(KEYSTORE_FOLDER.resolve(username + ".p12"))) {
+
+        try (InputStream input = Files.newInputStream(keyStorePath)) {
             keyStore.load(input, password);
         }
+
         return keyStore;
     }
 }
