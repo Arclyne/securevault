@@ -17,15 +17,15 @@ class IntegrityAlertTextTest {
 
     @Test
     void summaryOf_IntactReport_SaysVerified() {
-        IntegrityReport report = new IntegrityReport("INTACT", true, Optional.empty(), Collections.emptyList());
+        IntegrityReport report = new IntegrityReport("INTACT", true, Optional.empty(), Collections.emptyList(), true, 0L);
 
-        assertTrue(IntegrityAlertText.summaryOf(report).startsWith("Integridad verificada"));
+        assertTrue(IntegrityAlertText.summaryOf(report).startsWith("El servidor reporta"));
     }
 
     @Test
     void summaryOf_AlteredEntry_NamesBrokenEntry() {
         IntegrityReport report = new IntegrityReport("ENTRY_ALTERED", false, Optional.of(12L),
-                Collections.emptyList());
+                Collections.emptyList(), true, 0L);
 
         assertTrue(IntegrityAlertText.summaryOf(report).contains("#12"));
     }
@@ -33,9 +33,25 @@ class IntegrityAlertTextTest {
     @Test
     void summaryOf_AlteredEntry_StartsWithAlert() {
         IntegrityReport report = new IntegrityReport("ENTRY_ALTERED", false, Optional.of(12L),
-                Collections.emptyList());
+                Collections.emptyList(), true, 0L);
 
         assertTrue(IntegrityAlertText.summaryOf(report).startsWith("ALERTA DE INTEGRIDAD"));
+    }
+
+    @Test
+    void summaryOf_ChainNotRecorded_WarnsAboutRecord() {
+        IntegrityReport report = new IntegrityReport("ENTRIES_MISSING_AT_END", false, Optional.empty(),
+                Collections.emptyList(), false, 0L);
+
+        assertTrue(IntegrityAlertText.summaryOf(report).contains("no quedó completa"));
+    }
+
+    @Test
+    void summaryOf_EntriesMissingBefore_SaysRowsMissingBefore() {
+        IntegrityReport report = new IntegrityReport("ENTRIES_MISSING_BEFORE", false, Optional.of(12L),
+                Collections.emptyList(), true, 0L);
+
+        assertTrue(IntegrityAlertText.summaryOf(report).contains("antes de la #12"));
     }
 
     @Test

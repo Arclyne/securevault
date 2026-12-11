@@ -30,7 +30,9 @@ final class AuditJsonReader {
     private static final String STATUS_FIELD = "status";
     private static final String CONSISTENT_FIELD = "consistent";
     private static final String BROKEN_ENTRY_FIELD = "brokenEntryId";
+    private static final String RECORDED_FIELD = "recorded";
     private static final String ORDERS_FIELD = "orders";
+    private static final String RECORDED_ORDERS_FIELD = "recordedOrders";
     private static final String FOLIO_FIELD = "folio";
     private static final String VERDICT_FIELD = "verdict";
     private static final String REASON_FIELD = "reason";
@@ -57,7 +59,8 @@ final class AuditJsonReader {
         }
 
         return new IntegrityReport(requiredText(chain, STATUS_FIELD), requiredBoolean(chain, CONSISTENT_FIELD),
-                optionalNumber(chain, BROKEN_ENTRY_FIELD), orders);
+                optionalNumber(chain, BROKEN_ENTRY_FIELD), orders, requiredBoolean(chain, RECORDED_FIELD),
+                requiredNumber(data, RECORDED_ORDERS_FIELD));
     }
 
     private static AuditEntry entryOf(JsonObject entry) throws ServerCallException {
@@ -121,14 +124,25 @@ final class AuditJsonReader {
         return optionalNumber(json, field).orElseThrow(AuditJsonReader::incomplete);
     }
 
-    private static Optional<Long> optionalNumber(JsonObject json, String field) {
+    private static Optional<Long> optionalNumber(JsonObject json, String field) throws ServerCallException {
         JsonElement element = json.get(field);
         Optional<Long> number = Optional.empty();
-        if (element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isNumber()) {
-            number = Optional.of(element.getAsLong());
+        if (element != null && !element.isJsonNull()) {
+            number = Optional.of(wholeNumberOf(element));
         }
 
         return number;
+    }
+
+    private static long wholeNumberOf(JsonElement element) throws ServerCallException {
+        if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+            throw incomplete();
+        }
+        try {
+            return element.getAsBigDecimal().longValueExact();
+        } catch (ArithmeticException e) {
+            throw new ServerCallException(INCOMPLETE_ANSWER_MESSAGE, e);
+        }
     }
 
     private static ServerCallException incomplete() {

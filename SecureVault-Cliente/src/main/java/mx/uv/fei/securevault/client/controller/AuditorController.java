@@ -57,6 +57,8 @@ public class AuditorController {
     @FXML
     private Label integrityResultLabel;
     @FXML
+    private Label statusLabel;
+    @FXML
     private TableView<AuditEntry> auditLogTableView;
     @FXML
     private TableColumn<AuditEntry, String> entryIdTableColumn;
@@ -137,27 +139,26 @@ public class AuditorController {
     @FXML
     private void refreshAuditLog() {
         setBusy(true);
-        integrityResultLabel.setStyle("");
-        integrityResultLabel.setText(LOADING_LOG_TEXT);
+        statusLabel.setText(LOADING_LOG_TEXT);
         BackgroundWork.run(() -> auditService.listAuditLog(session), this::showAuditLog, this::showFailure);
     }
 
     @FXML
     private void verifyIntegrity() {
         setBusy(true);
-        integrityResultLabel.setStyle("");
-        integrityResultLabel.setText(VERIFYING_TEXT);
+        statusLabel.setText(VERIFYING_TEXT);
         BackgroundWork.run(() -> auditService.verifyIntegrity(session), this::showReport, this::showFailure);
     }
 
     private void showAuditLog(List<AuditEntry> entries) {
         setBusy(false);
         auditLogTableView.getItems().setAll(entries);
-        integrityResultLabel.setText(LOG_LOADED_TEXT + entries.size());
+        statusLabel.setText(LOG_LOADED_TEXT + entries.size());
     }
 
     private void showReport(IntegrityReport report) {
         setBusy(false);
+        statusLabel.setText("");
         brokenEntryId = report.getBrokenEntryId();
         auditedOrdersTableView.getItems().setAll(report.getOrders());
         auditLogTableView.refresh();
@@ -182,8 +183,7 @@ public class AuditorController {
         if (failure.getCode() == SESSION_REJECTED_CODE) {
             navigator.showLogin(SESSION_EXPIRED_TEXT);
         } else {
-            integrityResultLabel.setStyle(ALERT_STYLE);
-            integrityResultLabel.setText(REJECTION_TEXTS.getOrDefault(failure.getCode(), failure.getMessage()));
+            statusLabel.setText(REJECTION_TEXTS.getOrDefault(failure.getCode(), failure.getMessage()));
         }
     }
 

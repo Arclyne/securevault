@@ -10,9 +10,12 @@ import mx.uv.fei.securevault.client.domain.IntegrityReport;
 
 final class IntegrityAlertText {
 
-    private static final String INTACT_TEXT = "Integridad verificada: la bitácora y todas las órdenes están íntegras.";
+    private static final String INTACT_TEXT = "El servidor reporta la bitácora y todas las órdenes íntegras.";
     private static final String ALERT_PREFIX = "ALERTA DE INTEGRIDAD. ";
     private static final String BROKEN_ENTRY_TEXT = " Primera fila afectada: #%d.";
+    private static final String MISSING_BEFORE_TEXT = " Faltan filas justo antes de la #%d.";
+    private static final String MISSING_BEFORE_STATUS = "ENTRIES_MISSING_BEFORE";
+    private static final String NOT_RECORDED_TEXT = " Aviso: esta verificación no quedó completa en la bitácora.";
     private static final String CORRUPT_ORDERS_TEXT = " Órdenes alteradas: %d.";
     private static final String UNKNOWN_STATUS_TEXT = "La bitácora reporta un estado desconocido: ";
     private static final String CORRECT_TEXT = "Correcta";
@@ -58,12 +61,17 @@ final class IntegrityAlertText {
     static String summaryOf(IntegrityReport report) {
         String summary = INTACT_TEXT;
         if (report.isCompromised()) {
-            summary = ALERT_PREFIX + chainTextOf(report.getChainStatus())
-                    + report.getBrokenEntryId().map(id -> String.format(BROKEN_ENTRY_TEXT, id)).orElse("")
+            summary = ALERT_PREFIX + chainTextOf(report.getChainStatus()) + brokenEntryTextOf(report)
                     + String.format(CORRUPT_ORDERS_TEXT, report.countCorruptOrders());
         }
 
-        return summary;
+        return report.isFullyRecorded() ? summary : summary + NOT_RECORDED_TEXT;
+    }
+
+    private static String brokenEntryTextOf(IntegrityReport report) {
+        String pattern = MISSING_BEFORE_STATUS.equals(report.getChainStatus()) ? MISSING_BEFORE_TEXT : BROKEN_ENTRY_TEXT;
+
+        return report.getBrokenEntryId().map(id -> String.format(pattern, id)).orElse("");
     }
 
     static String chainTextOf(String status) {

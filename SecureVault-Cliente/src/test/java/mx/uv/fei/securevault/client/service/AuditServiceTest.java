@@ -154,6 +154,36 @@ class AuditServiceTest {
         assertThrows(ServerCallException.class, () -> service.verifyIntegrity(session()));
     }
 
+    @Test
+    void verifyIntegrity_TextBrokenEntryId_ThrowsServerCallException() {
+        JsonObject chain = alteredChain();
+        chain.addProperty("brokenEntryId", "12");
+        AuditService service = new AuditService(new RecordingChannel(integrityAnswer(chain, new JsonArray())));
+
+        assertThrows(ServerCallException.class, () -> service.verifyIntegrity(session()));
+    }
+
+    @Test
+    void verifyIntegrity_ChainNotRecorded_ReportsNotFullyRecorded() throws ServerCallException {
+        JsonObject chain = alteredChain();
+        chain.addProperty("recorded", false);
+        RecordingChannel channel = new RecordingChannel(integrityAnswer(chain, new JsonArray()));
+
+        boolean recorded = new AuditService(channel).verifyIntegrity(session()).isFullyRecorded();
+
+        assertFalse(recorded);
+    }
+
+    @Test
+    void verifyIntegrity_MissingOrders_ThrowsServerCallException() {
+        JsonObject data = new JsonObject();
+        data.add("chain", alteredChain());
+        data.addProperty("recordedOrders", 0);
+        AuditService service = new AuditService(new RecordingChannel(data));
+
+        assertThrows(ServerCallException.class, () -> service.verifyIntegrity(session()));
+    }
+
     private static UserSession session() {
         return new UserSession("auditor1", Role.AUDITOR, TOKEN);
     }
@@ -215,6 +245,7 @@ class AuditServiceTest {
         JsonObject data = new JsonObject();
         data.add("chain", chain);
         data.add("orders", orders);
+        data.addProperty("recordedOrders", orders.size());
 
         return data;
     }

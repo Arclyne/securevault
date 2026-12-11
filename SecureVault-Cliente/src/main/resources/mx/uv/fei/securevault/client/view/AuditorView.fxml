@@ -35,8 +35,9 @@
                 <Button fx:id="verifyIntegrityButton" text="Verificar integridad"
                         onAction="#verifyIntegrity"/>
                 <Button fx:id="refreshAuditLogButton" text="Actualizar" onAction="#refreshAuditLog"/>
-                <Label fx:id="integrityResultLabel" text="Sin verificar" wrapText="true"/>
+                <Label fx:id="statusLabel" wrapText="true"/>
             </HBox>
+            <Label fx:id="integrityResultLabel" text="Sin verificar" wrapText="true"/>
             <TabPane tabClosingPolicy="UNAVAILABLE" VBox.vgrow="ALWAYS">
                 <Tab text="Bitácora de seguridad">
                     <TableView fx:id="auditLogTableView">
