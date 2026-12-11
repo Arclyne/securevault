@@ -23,11 +23,14 @@ public final class AppConfig {
     private final AccessKeyId proxyAccessKeyId;
     private final SecretKey proxyKey;
     private final int proxyMaxClockSkewSeconds;
+    private final SecretKey securityLogKey;
+    private final String securityLogAnchorPath;
 
     public AppConfig(String serverHost, int serverPort, String keystorePath, Secret keystorePassword,
                      int threadCount, int maxLineBytes, int requestTimeoutMillis, int connectionLifetimeMillis,
                      String databaseUrl, String databaseUser, Secret databasePassword,
-                     AccessKeyId proxyAccessKeyId, SecretKey proxyKey, int proxyMaxClockSkewSeconds) {
+                     AccessKeyId proxyAccessKeyId, SecretKey proxyKey, int proxyMaxClockSkewSeconds,
+                     SecretKey securityLogKey, String securityLogAnchorPath) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
         this.keystorePath = keystorePath;
@@ -42,6 +45,16 @@ public final class AppConfig {
         this.proxyAccessKeyId = proxyAccessKeyId;
         this.proxyKey = proxyKey;
         this.proxyMaxClockSkewSeconds = proxyMaxClockSkewSeconds;
+        this.securityLogKey = securityLogKey;
+        this.securityLogAnchorPath = securityLogAnchorPath;
+    }
+
+    public SecretKey getSecurityLogKey() {
+        return securityLogKey;
+    }
+
+    public String getSecurityLogAnchorPath() {
+        return securityLogAnchorPath;
     }
 
     public String getServerHost() {

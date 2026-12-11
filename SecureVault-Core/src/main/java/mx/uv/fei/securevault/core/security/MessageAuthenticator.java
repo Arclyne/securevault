@@ -20,10 +20,14 @@ public final class MessageAuthenticator {
     }
 
     public byte[] sign(String content) throws GeneralSecurityException {
+        return sign(content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public byte[] sign(byte[] content) throws GeneralSecurityException {
         Mac mac = Mac.getInstance(ALGORITHM);
         mac.init(key);
 
-        return mac.doFinal(content.getBytes(StandardCharsets.UTF_8));
+        return mac.doFinal(content);
     }
 
     public boolean matches(String content, byte[] receivedSignature) throws GeneralSecurityException {

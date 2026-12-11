@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -35,6 +36,8 @@ public class AppConfigLoaderTest {
     private static final int DEFAULT_CONNECTION_LIFETIME_MILLIS = 600000;
     private static final String VALID_CLOCK_SKEW = "45";
     private static final String NEGATIVE_CLOCK_SKEW = "-5";
+    private static final String AUDIT_LOG_KEY = "YXVkaXQtbG9nLWtleS1mb3ItdGVzdHMtMzItYnl0ZXMtbG9uZw==";
+    private static final String AUDIT_ANCHOR_FILE = "audit/security-log.anchor";
     private static final String VALID_URL = "jdbc:mysql://127.0.0.1:3306/securevault?sslMode=REQUIRED";
     private static final String NON_MYSQL_URL = "jdbc:postgresql://127.0.0.1/securevault";
     private static final String VALID_USER = "securevault_app";
@@ -252,6 +255,40 @@ public class AppConfigLoaderTest {
     }
 
     @Test
+    public void load_ValidEnvironment_ReadsSecurityLogKey() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertArrayEquals(Base64.getDecoder().decode(AUDIT_LOG_KEY), config.getSecurityLogKey().getEncoded());
+    }
+
+    @Test
+    public void load_MissingSecurityLogKeyVariable_ThrowsConfigException() throws Exception {
+        assertInvalidWithoutVariable(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE);
+    }
+
+    @Test
+    public void load_ShortSecurityLogKey_ThrowsConfigException() throws Exception {
+        assertInvalidWithVariable(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE, SHORT_PROXY_KEY);
+    }
+
+    @Test
+    public void load_ValidFile_ReadsSecurityLogAnchorPath() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(AUDIT_ANCHOR_FILE, config.getSecurityLogAnchorPath());
+    }
+
+    @Test
+    public void load_MissingAnchorPath_UsesDefaultAnchorPath() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfigLoader.SECURITY_LOG_ANCHOR_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfigLoader.DEFAULT_SECURITY_LOG_ANCHOR, config.getSecurityLogAnchorPath());
+    }
+
+    @Test
     public void load_MissingProxyAccessKeyId_ThrowsConfigException() throws Exception {
         assertInvalidWithout(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY);
     }
@@ -340,6 +377,22 @@ public class AppConfigLoaderTest {
         assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), environment));
     }
 
+    private void assertInvalidWithVariable(String variable, String value) throws IOException {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.put(variable, value);
+
+        assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), variables::get));
+    }
+
+    private void assertInvalidWithoutVariable(String variable) throws IOException {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.remove(variable);
+
+        assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), variables::get));
+    }
+
     private void assertInvalidWithout(String key) throws IOException {
         Map<String, String> properties = validProperties();
         properties.remove(key);
@@ -379,6 +432,7 @@ public class AppConfigLoaderTest {
         properties.put(AppConfigLoader.DB_USER_KEY, VALID_USER);
         properties.put(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY, VALID_ACCESS_KEY_ID);
         properties.put(AppConfigLoader.PROXY_MAX_CLOCK_SKEW_KEY, VALID_CLOCK_SKEW);
+        properties.put(AppConfigLoader.SECURITY_LOG_ANCHOR_KEY, AUDIT_ANCHOR_FILE);
 
         return properties;
     }
@@ -388,6 +442,7 @@ public class AppConfigLoaderTest {
         variables.put(AppConfigLoader.DB_PASSWORD_VARIABLE, DATABASE_PASSWORD);
         variables.put(AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE, KEYSTORE_PASSWORD);
         variables.put(AppConfigLoader.PROXY_KEY_VARIABLE, TestProxySigner.ENCODED_KEY);
+        variables.put(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE, AUDIT_LOG_KEY);
 
         return variables;
     }

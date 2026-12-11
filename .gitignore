@@ -16,3 +16,5 @@ nbproject/private/
 *.p12
 *.jks
 *.keystore
+
+*.anchor

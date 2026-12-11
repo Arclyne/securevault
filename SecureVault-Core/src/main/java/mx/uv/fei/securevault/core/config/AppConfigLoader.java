@@ -24,8 +24,11 @@ public final class AppConfigLoader {
     public static final String DB_PASSWORD_VARIABLE = "SV_DB_PASSWORD";
     public static final String KEYSTORE_PASSWORD_VARIABLE = "SV_KEYSTORE_PASSWORD";
     public static final String PROXY_KEY_VARIABLE = "SV_PROXY_PSK";
+    public static final String SECURITY_LOG_KEY_VARIABLE = "SV_LOG_KEY";
+    public static final String SECURITY_LOG_ANCHOR_KEY = "security.log.anchor.file";
+    public static final String DEFAULT_SECURITY_LOG_ANCHOR = "security-log.anchor";
     public static final String PROXY_ACCESS_KEY_ID_KEY = "proxy.access.key.id";
-    public static final int MINIMUM_PROXY_KEY_BYTES = 32;
+    public static final int MINIMUM_HMAC_KEY_BYTES = 32;
     public static final String PROXY_MAX_CLOCK_SKEW_KEY = "proxy.max.clock.skew.seconds";
     public static final int DEFAULT_PROXY_MAX_CLOCK_SKEW_SECONDS = 30;
     public static final int MAXIMUM_PROXY_MAX_CLOCK_SKEW_SECONDS = 300;
@@ -82,12 +85,14 @@ public final class AppConfigLoader {
         Secret keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
         Secret databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
         AccessKeyId proxyAccessKeyId = readAccessKeyId(properties);
-        SecretKey proxyKey = readProxyKey(environment);
+        SecretKey proxyKey = readHmacKey(environment, PROXY_KEY_VARIABLE);
+        SecretKey securityLogKey = readHmacKey(environment, SECURITY_LOG_KEY_VARIABLE);
+        String securityLogAnchorPath = readOptional(properties, SECURITY_LOG_ANCHOR_KEY, DEFAULT_SECURITY_LOG_ANCHOR);
         int proxyMaxClockSkewSeconds = readClockSkew(properties);
 
         return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, maxLineBytes,
                 requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword,
-                proxyAccessKeyId, proxyKey, proxyMaxClockSkewSeconds);
+                proxyAccessKeyId, proxyKey, proxyMaxClockSkewSeconds, securityLogKey, securityLogAnchorPath);
     }
 
     private static Properties readProperties(Path path) throws ConfigException {
@@ -187,31 +192,32 @@ public final class AppConfigLoader {
         return accessKeyId;
     }
 
-    private static SecretKey readProxyKey(Function<String, String> environment) throws ConfigException {
-        byte[] keyBytes = decodeProxyKey(readEnvironment(environment, PROXY_KEY_VARIABLE));
-        SecretKey proxyKey;
+    private static SecretKey readHmacKey(Function<String, String> environment, String variable)
+            throws ConfigException {
+        byte[] keyBytes = decodeKey(readEnvironment(environment, variable), variable);
+        SecretKey hmacKey;
         try {
-            requireMinimumKeyLength(keyBytes);
-            proxyKey = new SecretKeySpec(keyBytes, MessageAuthenticator.ALGORITHM);
+            requireMinimumKeyLength(keyBytes, variable);
+            hmacKey = new SecretKeySpec(keyBytes, MessageAuthenticator.ALGORITHM);
         } finally {
             Secret.wipe(keyBytes);
         }
 
-        return proxyKey;
+        return hmacKey;
     }
 
-    private static void requireMinimumKeyLength(byte[] keyBytes) throws ConfigException {
-        if (keyBytes.length < MINIMUM_PROXY_KEY_BYTES) {
-            throw new ConfigException(PROXY_KEY_VARIABLE + TOO_SHORT_MESSAGE + MINIMUM_PROXY_KEY_BYTES + BYTES_SUFFIX);
+    private static void requireMinimumKeyLength(byte[] keyBytes, String variable) throws ConfigException {
+        if (keyBytes.length < MINIMUM_HMAC_KEY_BYTES) {
+            throw new ConfigException(variable + TOO_SHORT_MESSAGE + MINIMUM_HMAC_KEY_BYTES + BYTES_SUFFIX);
         }
     }
 
-    private static byte[] decodeProxyKey(String encodedKey) throws ConfigException {
+    private static byte[] decodeKey(String encodedKey, String variable) throws ConfigException {
         byte[] keyBytes;
         try {
             keyBytes = Base64.getDecoder().decode(encodedKey);
         } catch (IllegalArgumentException e) {
-            throw new ConfigException(PROXY_KEY_VARIABLE + NOT_BASE64_MESSAGE, e);
+            throw new ConfigException(variable + NOT_BASE64_MESSAGE, e);
         }
 
         return keyBytes;
