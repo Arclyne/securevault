@@ -15,6 +15,9 @@ import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
 import mx.uv.fei.securevault.core.security.TestHashers;
 import mx.uv.fei.securevault.core.security.TestTotp;
+import mx.uv.fei.securevault.core.session.SessionToken;
+import mx.uv.fei.securevault.core.session.TestSessions;
+import mx.uv.fei.securevault.core.session.TokenCodec;
 import mx.uv.fei.securevault.core.user.InMemoryCredentialStore;
 import mx.uv.fei.securevault.core.user.UnavailableCredentialStore;
 import mx.uv.fei.securevault.core.user.LoginService;
@@ -52,6 +55,24 @@ public class LoginHandlerTest {
                 InMemoryCredentialStore.PASSWORD), CONTEXT);
 
         assertEquals(Role.OPERATOR.getDatabaseValue(), payload.get(LoginHandler.ROLE_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_RightPassword_ReturnsTokenOfThatUser() throws Exception {
+        JsonObject payload = handler.handle(request(InMemoryCredentialStore.ACTIVE_USER,
+                InMemoryCredentialStore.PASSWORD), CONTEXT);
+
+        assertEquals(Username.of(InMemoryCredentialStore.ACTIVE_USER),
+                codec().read(SessionToken.parse(payload.get(SessionGate.TOKEN_FIELD).getAsString())).getUsername());
+    }
+
+    @Test
+    public void handle_RightPassword_ReturnsTokenExpiry() throws Exception {
+        JsonObject payload = handler.handle(request(InMemoryCredentialStore.ACTIVE_USER,
+                InMemoryCredentialStore.PASSWORD), CONTEXT);
+
+        assertEquals(NOW.plus(TokenCodec.LIFETIME).getEpochSecond(),
+                payload.get(LoginHandler.EXPIRES_AT_FIELD).getAsLong());
     }
 
     @Test
@@ -151,7 +172,7 @@ public class LoginHandlerTest {
     @Test
     public void handle_StoreUnavailable_ReturnsInternalCategory() {
         LoginHandler broken = new LoginHandler(new LoginService(new UnavailableCredentialStore(),
-                TestHashers.standard(), TestTotp.secondFactor(), new MutableClock(NOW)), trail);
+                TestHashers.standard(), TestTotp.secondFactor(), new MutableClock(NOW)), codec(), trail);
 
         RequestRejectedException rejection = assertThrows(RequestRejectedException.class,
                 () -> broken.handle(request(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD), CONTEXT));
@@ -160,7 +181,12 @@ public class LoginHandlerTest {
     }
 
     private LoginHandler handlerWith(PasswordHasher hasher, AuditTrail audit) {
-        return new LoginHandler(new LoginService(store, hasher, TestTotp.secondFactor(), new MutableClock(NOW)), audit);
+        return new LoginHandler(new LoginService(store, hasher, TestTotp.secondFactor(), new MutableClock(NOW)),
+                codec(), audit);
+    }
+
+    private static TokenCodec codec() {
+        return TestSessions.codec(new MutableClock(NOW));
     }
 
     private LoginFailure recordedFailure(LoginRejectedException rejection) throws AuditFailureException {

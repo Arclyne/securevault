@@ -11,6 +11,8 @@ import mx.uv.fei.securevault.core.domain.Password;
 import mx.uv.fei.securevault.core.domain.TotpCode;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.Secret;
+import mx.uv.fei.securevault.core.session.IssuedToken;
+import mx.uv.fei.securevault.core.session.TokenCodec;
 import mx.uv.fei.securevault.core.user.AccountSummary;
 import mx.uv.fei.securevault.core.user.LoginOutcome;
 import mx.uv.fei.securevault.core.user.LoginResult;
@@ -23,15 +25,19 @@ public final class LoginHandler implements ActionHandler {
     public static final String PASSWORD_FIELD = "password";
     public static final String TOTP_CODE_FIELD = "totpCode";
     public static final String ROLE_FIELD = "role";
+    public static final String EXPIRES_AT_FIELD = "expiresAt";
     private static final String LOGIN_UNAVAILABLE_MESSAGE = "Login could not be completed";
     private static final String HASHING_BUSY_MESSAGE = "Password hashing is saturated";
     private static final String LOGIN_NOT_AUDITED_MESSAGE = "Successful login could not be audited";
+    private static final String TOKEN_NOT_ISSUED_MESSAGE = "Session token could not be issued";
 
     private final LoginService loginService;
+    private final TokenCodec tokenCodec;
     private final AuditTrail auditTrail;
 
-    public LoginHandler(LoginService loginService, AuditTrail auditTrail) {
+    public LoginHandler(LoginService loginService, TokenCodec tokenCodec, AuditTrail auditTrail) {
         this.loginService = loginService;
+        this.tokenCodec = tokenCodec;
         this.auditTrail = auditTrail;
     }
 
@@ -128,9 +134,21 @@ public final class LoginHandler implements ActionHandler {
             throw new LoginRejectedException(new LoginFailure(LoginFailureReason.of(outcome),
                     account.map(AccountSummary::getUsername)));
         }
+        IssuedToken token = issueTokenFor(account.get());
         recordSuccess(context, account.get().getUsername());
 
-        return payloadFor(account.get());
+        return payloadFor(account.get(), token);
+    }
+
+    private IssuedToken issueTokenFor(AccountSummary account) throws RequestRejectedException {
+        IssuedToken token;
+        try {
+            token = tokenCodec.issue(account);
+        } catch (GeneralSecurityException e) {
+            throw new RequestRejectedException(ErrorCategory.INTERNAL, TOKEN_NOT_ISSUED_MESSAGE, e);
+        }
+
+        return token;
     }
 
     private void recordSuccess(RequestContext context, Username username) throws RequestRejectedException {
@@ -141,10 +159,12 @@ public final class LoginHandler implements ActionHandler {
         }
     }
 
-    private JsonObject payloadFor(AccountSummary account) {
+    private JsonObject payloadFor(AccountSummary account, IssuedToken token) {
         JsonObject payload = new JsonObject();
         payload.addProperty(USERNAME_FIELD, account.getUsername().getValue());
         payload.addProperty(ROLE_FIELD, account.getRole().getDatabaseValue());
+        payload.addProperty(SessionGate.TOKEN_FIELD, token.getToken().getValue());
+        payload.addProperty(EXPIRES_AT_FIELD, token.getClaims().getExpiresAt().getEpochSecond());
 
         return payload;
     }

@@ -16,15 +16,17 @@ public final class RequestHandler {
     private final ResponseFactory responseFactory = new ResponseFactory();
     private final ProxyAuthenticator proxyAuthenticator;
     private final ReplayGuard replayGuard;
+    private final SessionGate sessionGate;
     private final RequestDispatcher requestDispatcher;
     private final TraceIdGenerator traceIdGenerator;
     private final AuditTrail auditTrail;
 
-    public RequestHandler(ProxyAuthenticator proxyAuthenticator, ReplayGuard replayGuard,
+    public RequestHandler(ProxyAuthenticator proxyAuthenticator, ReplayGuard replayGuard, SessionGate sessionGate,
                           RequestDispatcher requestDispatcher, TraceIdGenerator traceIdGenerator,
                           AuditTrail auditTrail) {
         this.proxyAuthenticator = proxyAuthenticator;
         this.replayGuard = replayGuard;
+        this.sessionGate = sessionGate;
         this.requestDispatcher = requestDispatcher;
         this.traceIdGenerator = traceIdGenerator;
         this.auditTrail = auditTrail;
@@ -60,8 +62,9 @@ public final class RequestHandler {
         proxyAuthenticator.authenticate(envelope);
         replayGuard.check(envelope);
         ActionRequest actionRequest = actionParser.parse(envelope.getBody());
+        RequestContext context = sessionGate.admit(actionRequest, actionRequest.getAction().getAccess(), sourceIp);
 
-        return responseFactory.success(requestDispatcher.dispatch(actionRequest, new RequestContext(sourceIp)));
+        return responseFactory.success(requestDispatcher.dispatch(actionRequest, context));
     }
 
     private RequestOutcome reject(RequestRejectedException rejection, String sourceIp) {

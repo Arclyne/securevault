@@ -7,7 +7,7 @@ import java.sql.SQLException;
 import java.util.Optional;
 
 
-public final class AuditChain {
+public final class AuditChain implements AuditEntryAppender {
 
     private static final String ANCHOR_MISMATCH_MESSAGE =
             "Audit anchor does not match the latest entry; refusing to extend a tampered chain";
@@ -22,6 +22,7 @@ public final class AuditChain {
         this.anchor = anchor;
     }
 
+    @Override
     public synchronized String append(AuditLogEntry entry) throws SQLException, IOException, GeneralSecurityException {
         Optional<AuditLogRecord> latestRecord = repository.findLatestRecord();
         requireAnchorMatches(latestRecord, anchor.readLatestHash());

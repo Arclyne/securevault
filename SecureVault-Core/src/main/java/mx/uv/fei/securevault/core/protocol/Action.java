@@ -5,13 +5,16 @@ import java.util.Optional;
 
 
 public enum Action {
-    PING("PING"),
-    LOGIN("LOGIN");
+    PING("PING", Access.open()),
+    LOGIN("LOGIN", Access.open()),
+    LOGOUT("LOGOUT", Access.anyRole());
 
     private final String protocolValue;
+    private final Access access;
 
-    Action(String protocolValue) {
+    Action(String protocolValue, Access access) {
         this.protocolValue = protocolValue;
+        this.access = access;
     }
 
     public static Optional<Action> fromProtocolValue(String value) {
@@ -27,5 +30,9 @@ public enum Action {
 
     public String getProtocolValue() {
         return protocolValue;
+    }
+
+    public Access getAccess() {
+        return access;
     }
 }

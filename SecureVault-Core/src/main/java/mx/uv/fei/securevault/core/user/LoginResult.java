@@ -15,7 +15,7 @@ public final class LoginResult {
     }
 
     public static LoginResult of(LoginOutcome outcome, Optional<UserCredentials> credentials) {
-        return new LoginResult(outcome, credentials.map(found -> new AccountSummary(found.getUsername(),
+        return new LoginResult(outcome, credentials.map(found -> new AccountSummary(found.getId(), found.getUsername(),
                 found.getRole())));
     }
 
