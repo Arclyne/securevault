@@ -19,9 +19,9 @@ import mx.uv.fei.securevault.core.session.TokenCodec;
 import mx.uv.fei.securevault.core.user.InMemoryCredentialStore;
 
 
-final class TestDecisions {
+public final class TestDecisions {
 
-    static final String DECIDED_AT = "2026-12-11T17:05:00.123Z";
+    public static final String DECIDED_AT = "2026-12-11T17:05:00.123Z";
     static final Instant ISSUED_AT = Instant.parse("2026-12-11T17:00:00Z");
     private static final boolean ACTIVE = true;
     private static final boolean NOT_REVOKED = false;
@@ -29,11 +29,11 @@ final class TestDecisions {
     private TestDecisions() {
     }
 
-    static SessionClaims authorizer() {
+    public static SessionClaims authorizer() {
         return TestSessions.authorizerClaims(ISSUED_AT);
     }
 
-    static SessionClaims requesterActingAsAuthorizer() {
+    public static SessionClaims requesterActingAsAuthorizer() {
         return new SessionClaims(InMemoryCredentialStore.AUTHORIZER_ID, TestSessions.OPERATOR.getUsername(),
                 Role.AUTHORIZER, UUID.randomUUID().toString(), ISSUED_AT, ISSUED_AT.plus(TokenCodec.LIFETIME));
     }

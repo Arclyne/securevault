@@ -26,6 +26,7 @@ final class TestHandlers {
         handlers.put(Action.CREATE_ORDER, (request, context) -> new JsonObject());
         handlers.put(Action.LIST_PENDING_ORDERS, (request, context) -> new JsonObject());
         handlers.put(Action.GET_ORDER, (request, context) -> new JsonObject());
+        handlers.put(Action.DECIDE_ORDER, (request, context) -> new JsonObject());
         handlers.put(Action.LOGIN, (request, context) -> {
             throw new LoginRejectedException(new LoginFailure(LoginFailureReason.UNKNOWN_USER, Optional.empty()));
         });

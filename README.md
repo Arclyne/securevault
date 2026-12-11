@@ -178,3 +178,57 @@ Límites conocidos:
 - `requesterPublicKey` sale de la misma base que la firma. Que el cliente verifique la firma protege el tramo entre el Core y el cliente, no contra quien pueda cambiar `usuarios.llave_publica`.
 - Si un operador se queda sin llave o con una que no se lee, sus órdenes se reportan como alteradas. Hoy una llave solo se cambia recargando la base; si algún día se permite cambiarla, las órdenes firmadas con la anterior dejarían de verificarse.
 - `status` no va firmado ni cifrado.
+
+## Autorizar o rechazar una orden (`DECIDE_ORDER`)
+
+Solo para el rol AUTORIZADOR (E-06). Además de `action` y `token`, la petición lleva:
+
+| Campo | Contenido |
+|---|---|
+| `folio` | El folio de la orden, como en `GET_ORDER` |
+| `decision` | `APROBADA` o `RECHAZADA` |
+| `decidedAt` | Fecha y hora UTC con milisegundos, con el formato de `createdAt`: `2026-12-11T17:05:00.123Z` |
+| `totpCode` | Un código TOTP nuevo de 6 dígitos |
+| `authorizerSignature` | La firma del autorizador en Base64 |
+
+El autorizador firma con SHA256withRSA y su llave privada, en UTF-8, este texto:
+
+```
+solicitante|folio|monto|beneficiario|descripcion|hash1[|hash2|hash3]|DECISION|decidedAt
+```
+
+- `solicitante` es el campo `requester` de `GET_ORDER`.
+- Lo que va de `folio` hasta el último hash es exactamente el texto que firmó el operador (ver "Firma de una orden").
+- `DECISION` es `APROBADA` o `RECHAZADA`, y `decidedAt` es el mismo valor que se manda en la petición.
+
+Ejemplo: `operador1|3f2b8c1e-5a7d-4e2f-9b1c-0d6e8f4a2c71|1500.00|José Pérez|Pago de factura 12\nmarzo|479ce52a…17fa|APROBADA|2026-12-11T17:05:00.123Z`.
+
+Orden de las revisiones del Core:
+
+1. `decidedAt` debe estar a 120 s o menos del reloj del Core.
+2. Revisión de solo lectura:
+   - la cuenta sigue igual, el token no está revocado y el usuario tiene llave pública;
+   - la orden existe, pasa la revisión de integridad de `GET_ORDER` y está `PENDIENTE`;
+   - el autorizador no es el solicitante (E-05);
+   - la firma del autorizador se verifica.
+   Si algo falla aquí, no se gasta el código TOTP.
+3. El código TOTP, con el anti-reuso y el bloqueo del login. Un código equivocado cuenta como intento fallido; uno correcto que ya se usó (por ejemplo, en el login de ese mismo paso de 30 s) no cuenta, pero se rechaza. Si la cuenta queda bloqueada o inactiva, el Core también revoca el token.
+4. En una sola transacción con la bitácora: se repite la revisión 2 y se guarda la decisión con `UPDATE … WHERE estado = 'PENDIENTE' AND solicitante_id <> autorizador`. `fecha_decision` guarda `decidedAt`.
+
+Respuesta: `{"status":"OK","data":{"message":"ORDER_DECIDED","folio":"...","status":"APROBADA","decidedAt":"..."}}`.
+
+En la bitácora queda `ORDEN_APROBADA` u `ORDEN_DENEGADA` con el folio y `decidedAt`. Cada rechazo deja `DICTAMEN_RECHAZADO` con la razón y el folio.
+
+| Código | Cuándo |
+|---|---|
+| 100 | Token inválido, revocado o de una cuenta que cambió; o el código TOTP no se aceptó (`BAD_TOTP`, `CODE_ALREADY_USED`, `LOCKED`, `ACCOUNT_LOCKED`) |
+| 200 | El rol no es AUTORIZADOR, o el autorizador es el solicitante de la orden |
+| 300 | Un campo falta o no cumple su formato, `decidedAt` está fuera del margen, no hay una orden con ese folio, o la orden ya no está `PENDIENTE` |
+| 400 | La firma del autorizador no se verifica, o la orden no pasa la revisión de integridad (en ese caso se registra `ORDEN_ALTERADA`). El Core cierra la conexión |
+| 500 | El autorizador no tiene llave pública cargada, o falló la base o la bitácora |
+
+Límites conocidos:
+
+- `decidedAt` no se compara con la fecha de creación de la orden. Con el margen de 120 s puede quedar hasta unos 4 minutos antes. La hora del Core queda en la bitácora.
+- Al leer una orden ya decidida, todavía no se verifica `firma_autorizador`. Esa revisión le toca al auditor (T-07j).
+- Una firma de un dictamen que no se guardó sigue siendo válida mientras `decidedAt` esté dentro del margen.
