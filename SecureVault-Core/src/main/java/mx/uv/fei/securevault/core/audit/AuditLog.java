@@ -9,7 +9,10 @@ import java.util.Optional;
 
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.AuditTrail;
+import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
+import mx.uv.fei.securevault.core.protocol.LoginFailure;
+import mx.uv.fei.securevault.core.user.LoginOutcome;
 
 
 public final class AuditLog implements AuditTrail {
@@ -18,6 +21,7 @@ public final class AuditLog implements AuditTrail {
     private static final String CATEGORY_LABEL = "category=";
     private static final String TRACE_ID_LABEL = " traceId=";
     private static final String STATUS_LABEL = "status=";
+    private static final String REASON_LABEL = "reason=";
 
     private final AuditChain chain;
     private final Clock clock;
@@ -34,6 +38,19 @@ public final class AuditLog implements AuditTrail {
                 AuditResult.DENIED, CATEGORY_LABEL + category + TRACE_ID_LABEL + traceId));
     }
 
+    @Override
+    public void loginSucceeded(String sourceIp, Username username) throws AuditFailureException {
+        append(new AuditLogEntry(clock.instant(), Optional.of(username.getValue()), sourceIp,
+                AuditAction.LOGIN_SUCCEEDED, AuditResult.SUCCESS, REASON_LABEL + LoginOutcome.SUCCESS));
+    }
+
+    @Override
+    public void loginFailed(String sourceIp, LoginFailure failure, String traceId) throws AuditFailureException {
+        append(new AuditLogEntry(clock.instant(), failure.getKnownUsername().map(Username::getValue), sourceIp,
+                actionFor(failure.getOutcome()), AuditResult.DENIED,
+                REASON_LABEL + failure.getOutcome() + TRACE_ID_LABEL + traceId));
+    }
+
     public void auditChainVerified(String auditor, String sourceIp, AuditVerification verification)
             throws AuditFailureException {
         append(new AuditLogEntry(clock.instant(), Optional.of(auditor), sourceIp,
@@ -46,6 +63,15 @@ public final class AuditLog implements AuditTrail {
         } catch (SQLException | IOException | GeneralSecurityException | IllegalStateException e) {
             throw new AuditFailureException(APPEND_FAILED_MESSAGE, e);
         }
+    }
+
+    private AuditAction actionFor(LoginOutcome outcome) {
+        AuditAction action = AuditAction.LOGIN_FAILED;
+        if (outcome == LoginOutcome.ACCOUNT_LOCKED) {
+            action = AuditAction.ACCOUNT_LOCKED;
+        }
+
+        return action;
     }
 
     private AuditResult resultOf(AuditVerification verification) {

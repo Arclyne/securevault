@@ -17,13 +17,28 @@ import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.StoredPassword;
 
 
-public final class UserRepository {
+public final class UserRepository implements CredentialStore {
 
     private static final String SQL_FIND_CREDENTIALS_BY_USERNAME =
             "SELECT u.id, r.nombre, u.password_hash, u.password_sal, u.password_iteraciones, "
                     + "u.intentos_fallidos, u.bloqueado_hasta, u.activo "
                     + "FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.usuario = ?";
+    private static final String SQL_RECORD_FAILED_LOGIN =
+            "UPDATE usuarios SET intentos_fallidos = intentos_fallidos + 1, "
+                    + "bloqueado_hasta = CASE WHEN intentos_fallidos >= 5 "
+                    + "THEN TIMESTAMPADD(MINUTE, LEAST(1 << LEAST(intentos_fallidos - 5, 4), 15), ?) "
+                    + "ELSE bloqueado_hasta END "
+                    + "WHERE id = ? AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
+    private static final String SQL_RECORD_SUCCESSFUL_LOGIN =
+            "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL "
+                    + "WHERE id = ? AND (bloqueado_hasta IS NULL OR bloqueado_hasta <= ?)";
     private static final String UTC_ZONE = "UTC";
+    private static final int FAILED_LOCK_START_PARAMETER = 1;
+    private static final int FAILED_USER_ID_PARAMETER = 2;
+    private static final int FAILED_NOW_PARAMETER = 3;
+    private static final int SUCCESS_USER_ID_PARAMETER = 1;
+    private static final int SUCCESS_NOW_PARAMETER = 2;
+    private static final int ONE_ROW = 1;
     private static final String UNKNOWN_ROLE_MESSAGE = "Unknown role in the users table";
     private static final int USERNAME_PARAMETER = 1;
     private static final String ID_COLUMN = "id";
@@ -41,6 +56,7 @@ public final class UserRepository {
         this.connectionFactory = connectionFactory;
     }
 
+    @Override
     public Optional<UserCredentials> findCredentials(Username username) throws SQLException {
         Optional<UserCredentials> credentials = Optional.empty();
         try (Connection connection = connectionFactory.open();
@@ -54,6 +70,35 @@ public final class UserRepository {
         }
 
         return credentials;
+    }
+
+    @Override
+    public boolean recordFailedLogin(long userId, Instant now) throws SQLException {
+        int updatedRows;
+        Calendar utc = utcCalendar();
+        Timestamp timestamp = Timestamp.from(now);
+        try (Connection connection = connectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement(SQL_RECORD_FAILED_LOGIN)) {
+            statement.setTimestamp(FAILED_LOCK_START_PARAMETER, timestamp, utc);
+            statement.setLong(FAILED_USER_ID_PARAMETER, userId);
+            statement.setTimestamp(FAILED_NOW_PARAMETER, timestamp, utc);
+            updatedRows = statement.executeUpdate();
+        }
+
+        return updatedRows == ONE_ROW;
+    }
+
+    @Override
+    public boolean recordSuccessfulLogin(long userId, Instant now) throws SQLException {
+        int updatedRows;
+        try (Connection connection = connectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement(SQL_RECORD_SUCCESSFUL_LOGIN)) {
+            statement.setLong(SUCCESS_USER_ID_PARAMETER, userId);
+            statement.setTimestamp(SUCCESS_NOW_PARAMETER, Timestamp.from(now), utcCalendar());
+            updatedRows = statement.executeUpdate();
+        }
+
+        return updatedRows == ONE_ROW;
     }
 
     private UserCredentials readCredentials(ResultSet row, Username username) throws SQLException {
@@ -70,9 +115,12 @@ public final class UserRepository {
     }
 
     private Optional<Instant> readLockedUntil(ResultSet row) throws SQLException {
-        Calendar utc = Calendar.getInstance(TimeZone.getTimeZone(UTC_ZONE));
-        Timestamp lockedUntil = row.getTimestamp(LOCKED_UNTIL_COLUMN, utc);
+        Timestamp lockedUntil = row.getTimestamp(LOCKED_UNTIL_COLUMN, utcCalendar());
 
         return Optional.ofNullable(lockedUntil).map(Timestamp::toInstant);
+    }
+
+    private Calendar utcCalendar() {
+        return Calendar.getInstance(TimeZone.getTimeZone(UTC_ZONE));
     }
 }

@@ -22,7 +22,7 @@ public final class RequestDispatcher {
         this.handlers = new EnumMap<>(handlers);
     }
 
-    public JsonObject dispatch(ActionRequest request) throws RequestRejectedException {
-        return handlers.get(request.getAction()).handle(request.getContent());
+    public JsonObject dispatch(ActionRequest request, RequestContext context) throws RequestRejectedException {
+        return handlers.get(request.getAction()).handle(request.getContent(), context);
     }
 }

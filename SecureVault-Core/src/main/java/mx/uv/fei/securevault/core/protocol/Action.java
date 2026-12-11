@@ -5,7 +5,8 @@ import java.util.Optional;
 
 
 public enum Action {
-    PING("PING");
+    PING("PING"),
+    LOGIN("LOGIN");
 
     private final String protocolValue;
 

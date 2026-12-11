@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.EnumMap;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -31,6 +30,8 @@ public class RequestHandlerTest {
     private static final String EIGHT_HEX_DIGITS = "^[0-9A-F]{8}$";
     private static final byte[] FORGED_SIGNATURE = new byte[32];
     private static final String SOURCE_IP = "192.168.10.20";
+    private static final String LOGIN_BODY = "{\"action\":\"LOGIN\",\"username\":\"nadie\",\"password\":\"x\"}";
+    private static final int LARGE_NONCE_CAP = 10;
 
     private RequestHandler requestHandler;
     private RecordingAuditTrail auditTrail;
@@ -251,16 +252,56 @@ public class RequestHandlerTest {
         assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
+    @Test
+    public void handle_RejectedLogin_ReturnsAuthenticationCode() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+
+        JsonObject response = responseOf(stubbedHandler.handle(signedLine(LOGIN_BODY, FIRST_NONCE), SOURCE_IP));
+
+        assertEquals(ErrorCategory.AUTHENTICATION.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_RejectedLogin_KeepsConnection() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+
+        RequestOutcome outcome = stubbedHandler.handle(signedLine(LOGIN_BODY, FIRST_NONCE), SOURCE_IP);
+
+        assertTrue(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_RejectedLogin_RecordsLoginFailure() throws Exception {
+        RecordingAuditTrail trail = new RecordingAuditTrail();
+        RequestHandler stubbedHandler = stubbedHandler(trail, LARGE_NONCE_CAP);
+
+        stubbedHandler.handle(signedLine(LOGIN_BODY, FIRST_NONCE), SOURCE_IP);
+
+        assertEquals(1, trail.getFailedLogins().size());
+    }
+
+    @Test
+    public void handle_RejectedLogin_SkipsGenericRejection() throws Exception {
+        RecordingAuditTrail trail = new RecordingAuditTrail();
+        RequestHandler stubbedHandler = stubbedHandler(trail, LARGE_NONCE_CAP);
+
+        stubbedHandler.handle(signedLine(LOGIN_BODY, FIRST_NONCE), SOURCE_IP);
+
+        assertEquals(Collections.emptyList(), trail.getCategories());
+    }
+
     private RequestHandler cappedHandler() throws Exception {
+        return stubbedHandler(new RecordingAuditTrail(), SINGLE_NONCE_CAP);
+    }
+
+    private RequestHandler stubbedHandler(AuditTrail trail, int nonceCap) throws Exception {
         ProxyAuthenticator authenticator = new ProxyAuthenticator(TestProxySigner.keyId(),
                 new MessageAuthenticator(TestProxySigner.key()));
         ReplayGuard replayGuard = new ReplayGuard(new MutableClock(Instant.ofEpochSecond(NOW)),
-                MAX_CLOCK_SKEW_SECONDS, SINGLE_NONCE_CAP);
-        EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
-        handlers.put(Action.PING, new PingHandler());
+                MAX_CLOCK_SKEW_SECONDS, nonceCap);
 
-        return new RequestHandler(authenticator, replayGuard, new RequestDispatcher(handlers),
-                new TraceIdGenerator(), new RecordingAuditTrail());
+        return new RequestHandler(authenticator, replayGuard, new RequestDispatcher(TestHandlers.complete()),
+                new TraceIdGenerator(), trail);
     }
 
     private RequestHandler handlerWith(AuditTrail trail) throws Exception {

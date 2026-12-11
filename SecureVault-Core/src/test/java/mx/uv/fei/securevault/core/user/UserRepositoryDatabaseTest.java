@@ -2,11 +2,14 @@ package mx.uv.fei.securevault.core.user;
 
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.TimeZone;
@@ -36,7 +39,13 @@ public class UserRepositoryDatabaseTest {
     private static final String UNKNOWN_USERNAME = "nadie.registrado";
     private static final String SQL_LOCK_AT_FIXED_UTC_TIME =
             "UPDATE usuarios SET bloqueado_hasta = '2026-12-11 17:30:00' WHERE usuario = ?";
-    private static final String SQL_UNLOCK = "UPDATE usuarios SET bloqueado_hasta = NULL WHERE usuario = ?";
+    private static final String SQL_UNLOCK =
+            "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE usuario = ?";
+    private static final Instant NOW = Instant.parse("2026-12-11T18:00:00Z");
+    private static final int LOCK_THRESHOLD = 5;
+    private static final int FAILURES_FOR_CAPPED_LOCK = 9;
+    private static final Duration ONE_MINUTE = Duration.ofMinutes(1);
+    private static final Duration FIFTEEN_MINUTES = Duration.ofMinutes(15);
     private static final int USERNAME_PARAMETER = 1;
     private static final Instant LOCKED_UNTIL = Instant.parse("2026-12-11T17:30:00Z");
     private static final String NON_UTC_ZONE = "America/Mexico_City";
@@ -101,6 +110,94 @@ public class UserRepositoryDatabaseTest {
                 .flatMap(UserCredentials::getLockedUntil);
 
         assertEquals(Optional.of(LOCKED_UNTIL), lockedUntil);
+    }
+
+    @Test
+    public void recordFailedLogin_UnlockedAccount_IncrementsCounter() throws Exception {
+        long userId = lockedUserId();
+
+        repository.recordFailedLogin(userId, NOW);
+
+        assertEquals(1, lockedUser().getFailedAttempts());
+    }
+
+    @Test
+    public void recordFailedLogin_FourthFailure_LeavesAccountUnlocked() throws Exception {
+        failTimes(LOCK_THRESHOLD - 1);
+
+        assertEquals(Optional.empty(), lockedUser().getLockedUntil());
+    }
+
+    @Test
+    public void recordFailedLogin_FifthFailure_LocksForOneMinute() throws Exception {
+        failTimes(LOCK_THRESHOLD);
+
+        assertEquals(Optional.of(NOW.plus(ONE_MINUTE)), lockedUser().getLockedUntil());
+    }
+
+    @Test
+    public void recordFailedLogin_NinthFailure_CapsLockAtFifteenMinutes() throws Exception {
+        Instant lastAttempt = failAtEachUnlock(FAILURES_FOR_CAPPED_LOCK);
+
+        assertEquals(Optional.of(lastAttempt.plus(FIFTEEN_MINUTES)), lockedUser().getLockedUntil());
+    }
+
+    @Test
+    public void recordFailedLogin_WhileLocked_ReturnsFalse() throws Exception {
+        failTimes(LOCK_THRESHOLD);
+
+        assertFalse(repository.recordFailedLogin(lockedUserId(), NOW));
+    }
+
+    @Test
+    public void recordSuccessfulLogin_AfterFailures_ResetsCounter() throws Exception {
+        failTimes(LOCK_THRESHOLD - 1);
+
+        repository.recordSuccessfulLogin(lockedUserId(), NOW);
+
+        assertEquals(0, lockedUser().getFailedAttempts());
+    }
+
+    @Test
+    public void recordSuccessfulLogin_WhileLocked_ReturnsFalse() throws Exception {
+        failTimes(LOCK_THRESHOLD);
+
+        assertFalse(repository.recordSuccessfulLogin(lockedUserId(), NOW));
+    }
+
+    @Test
+    public void recordSuccessfulLogin_AfterLockExpires_ReturnsTrue() throws Exception {
+        failTimes(LOCK_THRESHOLD);
+
+        assertTrue(repository.recordSuccessfulLogin(lockedUserId(), NOW.plus(ONE_MINUTE)));
+    }
+
+    private void failTimes(int times) throws SQLException {
+        long userId = lockedUserId();
+        for (int attempt = 0; attempt < times; attempt++) {
+            repository.recordFailedLogin(userId, NOW);
+        }
+    }
+
+    private Instant failAtEachUnlock(int times) throws SQLException {
+        long userId = lockedUserId();
+        Instant attemptTime = NOW;
+        Instant lastAttempt = NOW;
+        for (int attempt = 0; attempt < times; attempt++) {
+            lastAttempt = attemptTime;
+            repository.recordFailedLogin(userId, attemptTime);
+            attemptTime = lockedUser().getLockedUntil().orElse(attemptTime);
+        }
+
+        return lastAttempt;
+    }
+
+    private long lockedUserId() throws SQLException {
+        return lockedUser().getId();
+    }
+
+    private UserCredentials lockedUser() throws SQLException {
+        return repository.findCredentials(Username.of(LOCKED_USERNAME)).orElseThrow(IllegalStateException::new);
     }
 
     private void runOnLockedUser(String sql) throws SQLException {

@@ -6,5 +6,5 @@ import com.google.gson.JsonObject;
 
 public interface ActionHandler {
 
-    JsonObject handle(JsonObject request) throws RequestRejectedException;
+    JsonObject handle(JsonObject request, RequestContext context) throws RequestRejectedException;
 }
