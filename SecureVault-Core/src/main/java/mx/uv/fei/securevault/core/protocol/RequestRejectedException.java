@@ -18,4 +18,8 @@ public class RequestRejectedException extends Exception {
     public ErrorCategory getCategory() {
         return category;
     }
+
+    public void recordIn(AuditTrail auditTrail, String sourceIp, String traceId) throws AuditFailureException {
+        auditTrail.requestRejected(sourceIp, category, traceId);
+    }
 }

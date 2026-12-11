@@ -14,7 +14,9 @@ public final class TestAppConfigBuilder {
     private static final String DEFAULT_KEYSTORE = "core.p12";
     private static final String DEFAULT_KEYSTORE_PASSWORD = "keystore-secret";
     private static final int DEFAULT_THREAD_COUNT = 2;
-    private static final int MAX_LINE_BYTES = 1024;
+    private static final int DEFAULT_MAX_LINE_BYTES = 1024;
+    private static final int DEFAULT_LARGE_LINE_THRESHOLD_BYTES = 512;
+    private static final int DEFAULT_MAX_LARGE_REQUESTS = 2;
     private static final int DEFAULT_REQUEST_TIMEOUT_MILLIS = 5000;
     private static final int DEFAULT_CONNECTION_LIFETIME_MILLIS = 60000;
     private static final String DATABASE_URL = "jdbc:mysql://127.0.0.1:3306/securevault";
@@ -29,6 +31,8 @@ public final class TestAppConfigBuilder {
     private int requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MILLIS;
     private int connectionLifetimeMillis = DEFAULT_CONNECTION_LIFETIME_MILLIS;
     private String databaseUrl = DATABASE_URL;
+    private LineLimits lineLimits = new LineLimits(DEFAULT_MAX_LINE_BYTES, DEFAULT_LARGE_LINE_THRESHOLD_BYTES);
+    private int maxLargeRequests = DEFAULT_MAX_LARGE_REQUESTS;
 
     public TestAppConfigBuilder withKeystore(Path path, String password) {
         keystorePath = path.toString();
@@ -61,9 +65,21 @@ public final class TestAppConfigBuilder {
         return this;
     }
 
+    public TestAppConfigBuilder withLineLimits(LineLimits limits) {
+        lineLimits = limits;
+
+        return this;
+    }
+
+    public TestAppConfigBuilder withMaxLargeRequests(int count) {
+        maxLargeRequests = count;
+
+        return this;
+    }
+
     public AppConfig build() {
         return new AppConfig(HOST, EPHEMERAL_PORT, keystorePath, new Secret(keystorePassword.toCharArray()),
-                threadCount, MAX_LINE_BYTES, requestTimeoutMillis, connectionLifetimeMillis, databaseUrl,
+                threadCount, lineLimits, maxLargeRequests, requestTimeoutMillis, connectionLifetimeMillis, databaseUrl,
                 DATABASE_USER, new Secret(DATABASE_PASSWORD.toCharArray()), TestProxySigner.keyId(),
                 TestProxySigner.key(), MAX_CLOCK_SKEW_SECONDS, TestProxySigner.key(), AUDIT_ANCHOR_FILE);
     }

@@ -33,35 +33,44 @@ public final class RequestHandler {
     public RequestOutcome handle(String requestLine, String sourceIp) {
         RequestOutcome outcome;
         try {
-            outcome = RequestOutcome.keepConnection(process(requestLine));
+            outcome = RequestOutcome.keepConnection(process(requestLine, sourceIp));
         } catch (RequestRejectedException e) {
-            outcome = reject(e.getCategory(), e.getMessage(), sourceIp);
+            outcome = reject(e, sourceIp);
         }
 
         return outcome;
     }
 
     public RequestOutcome rejectInvalidFrame(String detail, String sourceIp) {
-        RequestOutcome outcome = reject(ErrorCategory.INVALID_INPUT, detail, sourceIp);
+        return rejectFrame(new RequestRejectedException(ErrorCategory.INVALID_INPUT, detail), sourceIp);
+    }
+
+    public RequestOutcome rejectBusyFrame(String detail, String sourceIp) {
+        return rejectFrame(new RequestRejectedException(ErrorCategory.INTERNAL, detail), sourceIp);
+    }
+
+    private RequestOutcome rejectFrame(RequestRejectedException rejection, String sourceIp) {
+        RequestOutcome outcome = reject(rejection, sourceIp);
 
         return RequestOutcome.closeConnection(outcome.getResponseLine());
     }
 
-    private String process(String requestLine) throws RequestRejectedException {
+    private String process(String requestLine, String sourceIp) throws RequestRejectedException {
         ProxyEnvelope envelope = envelopeParser.parse(requestLine);
         proxyAuthenticator.authenticate(envelope);
         replayGuard.check(envelope);
         ActionRequest actionRequest = actionParser.parse(envelope.getBody());
 
-        return responseFactory.success(requestDispatcher.dispatch(actionRequest));
+        return responseFactory.success(requestDispatcher.dispatch(actionRequest, new RequestContext(sourceIp)));
     }
 
-    private RequestOutcome reject(ErrorCategory category, String detail, String sourceIp) {
+    private RequestOutcome reject(RequestRejectedException rejection, String sourceIp) {
         String traceId = traceIdGenerator.next();
-        log.warn(REJECTION_LOG, traceId, detail, category);
+        ErrorCategory category = rejection.getCategory();
+        log.warn(REJECTION_LOG, traceId, rejection.getMessage(), category);
         RequestOutcome outcome;
         try {
-            auditTrail.requestRejected(sourceIp, category, traceId);
+            rejection.recordIn(auditTrail, sourceIp, traceId);
             outcome = outcomeFor(category, responseFactory.error(category, traceId));
         } catch (AuditFailureException e) {
             log.error(AUDIT_FAILURE_LOG, traceId, e);

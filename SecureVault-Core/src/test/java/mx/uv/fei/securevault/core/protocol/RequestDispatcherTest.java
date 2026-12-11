@@ -12,13 +12,15 @@ import org.junit.jupiter.api.Test;
 
 public class RequestDispatcherTest {
 
+    private static final RequestContext CONTEXT = new RequestContext("127.0.0.1");
+
     private final ActionRequest pingRequest = new ActionRequest(Action.PING, new JsonObject());
 
     @Test
     public void dispatch_RegisteredAction_ReturnsHandlerPayload() throws Exception {
         RequestDispatcher dispatcher = new RequestDispatcher(completeHandlers());
 
-        JsonObject payload = dispatcher.dispatch(pingRequest);
+        JsonObject payload = dispatcher.dispatch(pingRequest, CONTEXT);
 
         assertEquals(PingHandler.PONG_MESSAGE, payload.get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
@@ -36,15 +38,12 @@ public class RequestDispatcherTest {
         RequestDispatcher dispatcher = new RequestDispatcher(handlers);
         handlers.clear();
 
-        JsonObject payload = dispatcher.dispatch(pingRequest);
+        JsonObject payload = dispatcher.dispatch(pingRequest, CONTEXT);
 
         assertEquals(PingHandler.PONG_MESSAGE, payload.get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
 
     private EnumMap<Action, ActionHandler> completeHandlers() {
-        EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
-        handlers.put(Action.PING, new PingHandler());
-
-        return handlers;
+        return TestHandlers.complete();
     }
 }

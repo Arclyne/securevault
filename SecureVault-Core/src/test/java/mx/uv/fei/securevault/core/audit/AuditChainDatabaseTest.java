@@ -19,8 +19,11 @@ import java.util.stream.Collectors;
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
+import mx.uv.fei.securevault.core.protocol.LoginFailure;
+import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -225,6 +228,36 @@ public class AuditChainDatabaseTest {
                 .collect(Collectors.toList());
 
         return !verifier.verify(existing, Optional.of(startHash)).getBrokenEntryId().isPresent();
+    }
+
+    @Test
+    public void loginFailed_LockingFailure_AppendsAccountLockedAction() throws Exception {
+        auditLog().loginFailed(TestAuditEntries.SOURCE_IP,
+                new LoginFailure(LoginFailureReason.ACCOUNT_LOCKED, Optional.of(Username.of(TestAuditEntries.USER))),
+                TRACE_ID);
+
+        Optional<String> action = repository.findLatestRecord().map(record -> record.getEntry().getAction());
+
+        assertEquals(Optional.of(AuditAction.ACCOUNT_LOCKED.getDatabaseValue()), action);
+    }
+
+    @Test
+    public void loginFailed_UnknownUser_StoresNoUser() throws Exception {
+        auditLog().loginFailed(TestAuditEntries.SOURCE_IP,
+                new LoginFailure(LoginFailureReason.UNKNOWN_USER, Optional.empty()), TRACE_ID);
+
+        Optional<String> user = repository.findLatestRecord().flatMap(record -> record.getEntry().getUser());
+
+        assertEquals(Optional.empty(), user);
+    }
+
+    @Test
+    public void loginSucceeded_KnownUser_AppendsLoginAction() throws Exception {
+        auditLog().loginSucceeded(TestAuditEntries.SOURCE_IP, Username.of(TestAuditEntries.USER));
+
+        Optional<String> action = repository.findLatestRecord().map(record -> record.getEntry().getAction());
+
+        assertEquals(Optional.of(AuditAction.LOGIN_SUCCEEDED.getDatabaseValue()), action);
     }
 
     private AuditLog auditLog() {
