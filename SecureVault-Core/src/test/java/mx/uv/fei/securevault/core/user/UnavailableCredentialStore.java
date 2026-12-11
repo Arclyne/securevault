@@ -26,4 +26,9 @@ public final class UnavailableCredentialStore implements CredentialStore {
     public boolean recordSuccessfulLogin(long userId, Instant now) throws SQLException {
         throw new SQLException(UNAVAILABLE_MESSAGE);
     }
+
+    @Override
+    public boolean recordTotpStep(long userId, long step) throws SQLException {
+        throw new SQLException(UNAVAILABLE_MESSAGE);
+    }
 }

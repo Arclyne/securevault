@@ -11,8 +11,14 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
@@ -25,6 +31,7 @@ import mx.uv.fei.securevault.core.security.PasswordCheck;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
 import mx.uv.fei.securevault.core.security.StoredPassword;
 import mx.uv.fei.securevault.core.security.TestPasswords;
+import mx.uv.fei.securevault.core.security.TotpVerifier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,7 +46,8 @@ public class UserRepositoryDatabaseTest {
     private static final String SQL_LOCK_AT_FIXED_UTC_TIME =
             "UPDATE usuarios SET bloqueado_hasta = '2026-12-11 17:30:00' WHERE usuario = ?";
     private static final String SQL_UNLOCK =
-            "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE usuario = ?";
+            "UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL, totp_ultimo_paso = NULL "
+                    + "WHERE usuario = ?";
     private static final Instant NOW = Instant.parse("2026-12-11T18:00:00Z");
     private static final int FAILURES_FOR_CAPPED_LOCK = 9;
     private static final int THIRD_FAILURE = 3;
@@ -54,6 +62,8 @@ public class UserRepositoryDatabaseTest {
     private static final int USERNAME_PARAMETER = 1;
     private static final Instant LOCKED_UNTIL = Instant.parse("2026-12-11T17:30:00Z");
     private static final String NON_UTC_ZONE = "America/Mexico_City";
+    private static final long TOTP_STEP = TotpVerifier.stepAt(NOW);
+    private static final int PARALLEL_ATTEMPTS = 2;
 
     private final TimeZone originalZone = TimeZone.getDefault();
     private AppConfig config;
@@ -203,6 +213,61 @@ public class UserRepositoryDatabaseTest {
         failTimes(LockoutPolicy.LOCK_THRESHOLD);
 
         assertTrue(repository.recordSuccessfulLogin(lockedUserId(), NOW.plus(ONE_MINUTE)));
+    }
+
+    @Test
+    public void recordTotpStep_FirstStep_ReturnsTrue() throws Exception {
+        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP));
+    }
+
+    @Test
+    public void recordTotpStep_SameStepTwice_ReturnsFalse() throws Exception {
+        repository.recordTotpStep(lockedUserId(), TOTP_STEP);
+
+        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP));
+    }
+
+    @Test
+    public void recordTotpStep_OlderStep_ReturnsFalse() throws Exception {
+        repository.recordTotpStep(lockedUserId(), TOTP_STEP);
+
+        assertFalse(repository.recordTotpStep(lockedUserId(), TOTP_STEP - 1));
+    }
+
+    @Test
+    public void recordTotpStep_NewerStep_ReturnsTrue() throws Exception {
+        repository.recordTotpStep(lockedUserId(), TOTP_STEP);
+
+        assertTrue(repository.recordTotpStep(lockedUserId(), TOTP_STEP + 1));
+    }
+
+    @Test
+    public void recordTotpStep_SameStepInParallel_AcceptsOnlyOne() throws Exception {
+        assertEquals(1, acceptedInParallel(lockedUserId(), TOTP_STEP));
+    }
+
+    private int acceptedInParallel(long userId, long step) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(PARALLEL_ATTEMPTS);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        int accepted = 0;
+        try {
+            for (int attempt = 0; attempt < PARALLEL_ATTEMPTS; attempt++) {
+                results.add(executor.submit(() -> {
+                    start.await();
+
+                    return repository.recordTotpStep(userId, step);
+                }));
+            }
+            start.countDown();
+            for (Future<Boolean> result : results) {
+                accepted += result.get() ? 1 : 0;
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        return accepted;
     }
 
     private void failTimes(int times) throws SQLException {

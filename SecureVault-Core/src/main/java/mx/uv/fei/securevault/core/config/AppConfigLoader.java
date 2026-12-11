@@ -119,6 +119,10 @@ public final class AppConfigLoader {
                 keysByVariable.get(DATA_KEY_VARIABLE), keysByVariable.get(TOKEN_KEY_VARIABLE));
     }
 
+    public static SecretKey loadDataKey(Function<String, String> environment) throws ConfigException {
+        return readAesKey(environment, DATA_KEY_VARIABLE);
+    }
+
     static void requireAesKeySupport(int maxAllowedKeyBits) throws ConfigException {
         if (maxAllowedKeyBits < FieldCipher.KEY_BITS) {
             throw new ConfigException(WEAK_CRYPTO_POLICY_MESSAGE + FieldCipher.KEY_BITS + CRYPTO_POLICY_SUFFIX);

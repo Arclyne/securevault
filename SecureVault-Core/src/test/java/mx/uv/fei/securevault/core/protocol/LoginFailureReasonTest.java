@@ -16,6 +16,17 @@ public class LoginFailureReasonTest {
     }
 
     @Test
+    public void of_BadTotp_ReturnsBadTotp() {
+        assertEquals(LoginFailureReason.BAD_TOTP, LoginFailureReason.of(LoginOutcome.BAD_TOTP));
+    }
+
+    @Test
+    public void of_UnreadableTotpSecret_ReturnsUnreadableTotpSecret() {
+        assertEquals(LoginFailureReason.UNREADABLE_TOTP_SECRET,
+                LoginFailureReason.of(LoginOutcome.UNREADABLE_TOTP_SECRET));
+    }
+
+    @Test
     public void of_Success_ThrowsIllegalArgumentException() {
         assertThrows(IllegalArgumentException.class, () -> LoginFailureReason.of(LoginOutcome.SUCCESS));
     }

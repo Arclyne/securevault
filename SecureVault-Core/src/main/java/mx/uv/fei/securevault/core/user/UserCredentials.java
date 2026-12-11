@@ -18,9 +18,10 @@ public final class UserCredentials {
     private final int failedAttempts;
     private final Optional<Instant> lockedUntil;
     private final boolean active;
+    private final Optional<byte[]> encryptedTotpSecret;
 
     public UserCredentials(long id, Username username, Role role, StoredPassword storedPassword, int failedAttempts,
-                           Optional<Instant> lockedUntil, boolean active) {
+                           Optional<Instant> lockedUntil, boolean active, Optional<byte[]> encryptedTotpSecret) {
         this.id = id;
         this.username = username;
         this.role = role;
@@ -28,6 +29,7 @@ public final class UserCredentials {
         this.failedAttempts = failedAttempts;
         this.lockedUntil = lockedUntil;
         this.active = active;
+        this.encryptedTotpSecret = encryptedTotpSecret.map(byte[]::clone);
     }
 
     public long getId() {
@@ -56,5 +58,9 @@ public final class UserCredentials {
 
     public boolean isActive() {
         return active;
+    }
+
+    public Optional<byte[]> getEncryptedTotpSecret() {
+        return encryptedTotpSecret.map(byte[]::clone);
     }
 }

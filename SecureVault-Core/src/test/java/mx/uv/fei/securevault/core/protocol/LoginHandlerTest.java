@@ -14,6 +14,7 @@ import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
 import mx.uv.fei.securevault.core.security.TestHashers;
+import mx.uv.fei.securevault.core.security.TestTotp;
 import mx.uv.fei.securevault.core.user.InMemoryCredentialStore;
 import mx.uv.fei.securevault.core.user.UnavailableCredentialStore;
 import mx.uv.fei.securevault.core.user.LoginService;
@@ -30,6 +31,9 @@ public class LoginHandlerTest {
     private static final String UPPERCASE_USER = "Operador1";
     private static final int NUMERIC_PASSWORD = 1234;
     private static final String TRACE_ID = "0A1B2C3D";
+    private static final String FIVE_DIGIT_CODE = "12345";
+    private static final int NUMERIC_CODE = 123456;
+    private static final long TEN_MINUTES_SECONDS = 600L;
 
     private InMemoryCredentialStore store;
     private RecordingAuditTrail trail;
@@ -147,7 +151,7 @@ public class LoginHandlerTest {
     @Test
     public void handle_StoreUnavailable_ReturnsInternalCategory() {
         LoginHandler broken = new LoginHandler(new LoginService(new UnavailableCredentialStore(),
-                TestHashers.standard(), new MutableClock(NOW)), trail);
+                TestHashers.standard(), TestTotp.secondFactor(), new MutableClock(NOW)), trail);
 
         RequestRejectedException rejection = assertThrows(RequestRejectedException.class,
                 () -> broken.handle(request(InMemoryCredentialStore.ACTIVE_USER, WRONG_PASSWORD), CONTEXT));
@@ -156,7 +160,7 @@ public class LoginHandlerTest {
     }
 
     private LoginHandler handlerWith(PasswordHasher hasher, AuditTrail audit) {
-        return new LoginHandler(new LoginService(store, hasher, new MutableClock(NOW)), audit);
+        return new LoginHandler(new LoginService(store, hasher, TestTotp.secondFactor(), new MutableClock(NOW)), audit);
     }
 
     private LoginFailure recordedFailure(LoginRejectedException rejection) throws AuditFailureException {
@@ -166,10 +170,77 @@ public class LoginHandlerTest {
         return recorder.getFailedLogins().get(0);
     }
 
-    private JsonObject request(String username, String password) {
+    @Test
+    public void handle_MissingTotpCode_ReturnsMalformedRequest() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.ACTIVE_USER, InMemoryCredentialStore.PASSWORD);
+        request.remove(LoginHandler.TOTP_CODE_FIELD);
+
+        LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
+                () -> handler.handle(request, CONTEXT));
+
+        assertEquals(LoginFailureReason.MALFORMED_REQUEST, recordedFailure(rejection).getReason());
+    }
+
+    @Test
+    public void handle_FiveDigitTotpCode_ReturnsMalformedRequest() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.ACTIVE_USER, InMemoryCredentialStore.PASSWORD);
+        request.addProperty(LoginHandler.TOTP_CODE_FIELD, FIVE_DIGIT_CODE);
+
+        LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
+                () -> handler.handle(request, CONTEXT));
+
+        assertEquals(LoginFailureReason.MALFORMED_REQUEST, recordedFailure(rejection).getReason());
+    }
+
+    @Test
+    public void handle_NumericTotpCode_ReturnsMalformedRequest() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.ACTIVE_USER, InMemoryCredentialStore.PASSWORD);
+        request.addProperty(LoginHandler.TOTP_CODE_FIELD, NUMERIC_CODE);
+
+        LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
+                () -> handler.handle(request, CONTEXT));
+
+        assertEquals(LoginFailureReason.MALFORMED_REQUEST, recordedFailure(rejection).getReason());
+    }
+
+    @Test
+    public void handle_WrongTotpCode_ReturnsBadTotpForAudit() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.ACTIVE_USER, InMemoryCredentialStore.PASSWORD);
+        request.addProperty(LoginHandler.TOTP_CODE_FIELD, TestTotp.codeAt(NOW.plusSeconds(TEN_MINUTES_SECONDS)));
+
+        LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
+                () -> handler.handle(request, CONTEXT));
+
+        assertEquals(LoginFailureReason.BAD_TOTP, recordedFailure(rejection).getReason());
+    }
+
+    @Test
+    public void handle_CopiedTotpSecret_ReturnsUnreadableSecretForAudit() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.USER_WITH_COPIED_SECRET,
+                InMemoryCredentialStore.PASSWORD);
+
+        LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
+                () -> handler.handle(request, CONTEXT));
+
+        assertEquals(LoginFailureReason.UNREADABLE_TOTP_SECRET, recordedFailure(rejection).getReason());
+    }
+
+    @Test
+    public void handle_CopiedTotpSecret_RejectsAsAuthentication() throws Exception {
+        JsonObject request = request(InMemoryCredentialStore.USER_WITH_COPIED_SECRET,
+                InMemoryCredentialStore.PASSWORD);
+
+        LoginRejectedException rejection = assertThrows(LoginRejectedException.class,
+                () -> handler.handle(request, CONTEXT));
+
+        assertEquals(ErrorCategory.AUTHENTICATION, rejection.getCategory());
+    }
+
+    private JsonObject request(String username, String password) throws Exception {
         JsonObject request = new JsonObject();
         request.addProperty(LoginHandler.USERNAME_FIELD, username);
         request.addProperty(LoginHandler.PASSWORD_FIELD, password);
+        request.addProperty(LoginHandler.TOTP_CODE_FIELD, TestTotp.codeAt(NOW));
 
         return request;
     }

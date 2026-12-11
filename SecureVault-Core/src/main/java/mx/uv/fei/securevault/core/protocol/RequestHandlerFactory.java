@@ -6,9 +6,12 @@ import java.util.EnumMap;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.security.FieldCipher;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
+import mx.uv.fei.securevault.core.security.TotpVerifier;
 import mx.uv.fei.securevault.core.user.LoginService;
+import mx.uv.fei.securevault.core.user.SecondFactor;
 import mx.uv.fei.securevault.core.user.UserRepository;
 
 
@@ -32,7 +35,10 @@ public final class RequestHandlerFactory {
         PasswordHasher hasher = new PasswordHasher(PasswordHasher.DEFAULT_MAX_CONCURRENT_HASHES,
                 PasswordHasher.DEFAULT_PERMIT_WAIT_MILLIS);
 
-        return new LoginService(new UserRepository(new DatabaseConnectionFactory(config)), hasher, clock);
+        SecondFactor secondFactor = new SecondFactor(new FieldCipher(config.getDataKey()), new TotpVerifier());
+
+        return new LoginService(new UserRepository(new DatabaseConnectionFactory(config)), hasher, secondFactor,
+                clock);
     }
 
     private static EnumMap<Action, ActionHandler> registerHandlers(AppConfig config, Clock clock,

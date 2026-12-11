@@ -8,6 +8,7 @@ import java.util.Optional;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import mx.uv.fei.securevault.core.domain.Password;
+import mx.uv.fei.securevault.core.domain.TotpCode;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.security.Secret;
 import mx.uv.fei.securevault.core.user.AccountSummary;
@@ -20,6 +21,7 @@ public final class LoginHandler implements ActionHandler {
 
     public static final String USERNAME_FIELD = "username";
     public static final String PASSWORD_FIELD = "password";
+    public static final String TOTP_CODE_FIELD = "totpCode";
     public static final String ROLE_FIELD = "role";
     private static final String LOGIN_UNAVAILABLE_MESSAGE = "Login could not be completed";
     private static final String HASHING_BUSY_MESSAGE = "Password hashing is saturated";
@@ -38,9 +40,10 @@ public final class LoginHandler implements ActionHandler {
         Optional<char[]> passwordCharacters = takePassword(request);
         try {
             Username username = readUsername(request).orElseThrow(LoginHandler::malformedRequest);
+            TotpCode code = readTotpCode(request).orElseThrow(LoginHandler::malformedRequest);
             char[] characters = passwordCharacters.orElseThrow(LoginHandler::malformedRequest);
 
-            return respond(attempt(username, characters), context);
+            return respond(attempt(username, characters, code), context);
         } finally {
             passwordCharacters.ifPresent(Secret::wipe);
         }
@@ -74,14 +77,29 @@ public final class LoginHandler implements ActionHandler {
         return username;
     }
 
+    private Optional<TotpCode> readTotpCode(JsonObject request) {
+        JsonElement field = request.get(TOTP_CODE_FIELD);
+        Optional<TotpCode> code = Optional.empty();
+        try {
+            if (isText(field)) {
+                code = Optional.of(TotpCode.of(field.getAsString()));
+            }
+        } catch (IllegalArgumentException e) {
+            code = Optional.empty();
+        }
+
+        return code;
+    }
+
     private boolean isText(JsonElement field) {
         return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString();
     }
 
-    private LoginResult attempt(Username username, char[] passwordCharacters) throws RequestRejectedException {
+    private LoginResult attempt(Username username, char[] passwordCharacters, TotpCode code)
+            throws RequestRejectedException {
         LoginResult result;
         try (Password password = toPassword(passwordCharacters)) {
-            result = loginService.login(username, password);
+            result = loginService.login(username, password, code);
         } catch (SQLException | GeneralSecurityException | IllegalArgumentException | IllegalStateException e) {
             throw new RequestRejectedException(ErrorCategory.INTERNAL, LOGIN_UNAVAILABLE_MESSAGE, e);
         }

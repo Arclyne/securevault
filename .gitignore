@@ -18,3 +18,5 @@ nbproject/private/
 *.keystore
 
 *.anchor
+*totp-secret*
+*totp-usuarios*

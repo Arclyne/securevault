@@ -13,6 +13,8 @@ public enum LoginFailureReason {
     INACTIVE,
     LOCKED,
     BAD_PASSWORD,
+    BAD_TOTP,
+    UNREADABLE_TOTP_SECRET,
     ACCOUNT_LOCKED;
 
     private static final String NOT_A_FAILURE_MESSAGE = "Login outcome is not a failure: ";
@@ -23,6 +25,8 @@ public enum LoginFailureReason {
         BY_OUTCOME.put(LoginOutcome.INACTIVE, INACTIVE);
         BY_OUTCOME.put(LoginOutcome.LOCKED, LOCKED);
         BY_OUTCOME.put(LoginOutcome.BAD_PASSWORD, BAD_PASSWORD);
+        BY_OUTCOME.put(LoginOutcome.BAD_TOTP, BAD_TOTP);
+        BY_OUTCOME.put(LoginOutcome.UNREADABLE_TOTP_SECRET, UNREADABLE_TOTP_SECRET);
         BY_OUTCOME.put(LoginOutcome.ACCOUNT_LOCKED, ACCOUNT_LOCKED);
     }
 

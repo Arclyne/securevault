@@ -79,7 +79,27 @@ No tiene DELETE en ninguna tabla, ni UPDATE en la bitácora, ni puede cambiar el
 | autorizador2 | AUTORIZADOR | `Autorizador2#2026` |
 | auditor1 | AUDITOR | `Auditor1#2026` |
 
-Contraseñas solo para la demostración. La llave pública se registra desde el cliente la primera vez que el usuario entra, y el secreto TOTP de los autorizadores se genera desde el Core, porque ambos dependen de llaves que no se guardan en el repositorio.
+Contraseñas solo para la demostración. La llave pública se registra desde el cliente la primera vez que el usuario entra. El script no trae secretos TOTP, porque se cifran con `SV_DATA_KEY`, que no se guarda en el repositorio: hasta cargarlos, el LOGIN rechaza a todos los usuarios.
+
+## Secretos TOTP
+
+El LOGIN pide un código de 6 dígitos (RFC 6238: HMAC-SHA1, pasos de 30 s, se acepta un paso antes o después). Los secretos se generan en la computadora del servidor, con `SV_DATA_KEY` definida (la misma que usará el Core). Desde `SecureVault-Core`:
+
+```
+mvn -B compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=mx.uv.fei.securevault.core.provisioning.Provisioner" "-Dexec.args=../sql/totp-usuarios.sql ../totp-secretos.txt operador1 operador2 autorizador1 autorizador2 auditor1"
+```
+
+Y desde la carpeta del repo:
+
+```
+mysql -u root -p < sql/totp-usuarios.sql
+```
+
+- `sql/totp-usuarios.sql` trae cada secreto cifrado con AES-256-GCM y ligado al nombre de usuario. Solo sirve con esa `SV_DATA_KEY`.
+- `totp-secretos.txt` trae, por usuario, el secreto en Base32 y la URI `otpauth://` para darlo de alta en una app autenticadora (Google Authenticator, Microsoft Authenticator, Aegis). Se entrega a cada usuario por fuera del sistema y después se borra.
+- Los dos archivos están en `.gitignore`. El programa no los sobrescribe: para generar otros, primero se borran.
+- Cada carga del archivo invalida los secretos anteriores. Volver a cargar `securevault.sql` los borra todos.
+- La hora del servidor y la del celular deben estar sincronizadas.
 
 ## Comprobar permisos
 

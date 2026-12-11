@@ -39,3 +39,4 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 - Las cuatro llaves deben ser distintas: el Core no arranca si dos son iguales.
 - Si se pierde `SV_DATA_KEY`, los campos cifrados en MySQL ya no se pueden leer. Si se pierde `SV_LOG_KEY`, la bitácora ya no se puede verificar.
 - El Core necesita JDK 8u161 o posterior, que permite llaves AES de 256 bits.
+- El LOGIN pide además un código TOTP. Los secretos de los usuarios se generan con `SV_DATA_KEY` (ver `sql/LEEME.md`, sección "Secretos TOTP").
