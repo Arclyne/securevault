@@ -1,6 +1,8 @@
 package mx.uv.fei.securevault.core.protocol;
 
 
+import java.security.GeneralSecurityException;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.Optional;
 import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 import mx.uv.fei.securevault.core.domain.Username;
+import mx.uv.fei.securevault.core.order.DecisionWrite;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
 import mx.uv.fei.securevault.core.order.OrderWrite;
@@ -28,6 +31,8 @@ public final class RecordingAuditTrail implements AuditTrail {
     private final List<OrderTimestamp> storedCreatedAts = Collections.synchronizedList(new ArrayList<>());
     private final List<OrderRejection> orderRejections = Collections.synchronizedList(new ArrayList<>());
     private final List<TamperingReport> tamperings = Collections.synchronizedList(new ArrayList<>());
+    private final List<Folio> decidedOrders = Collections.synchronizedList(new ArrayList<>());
+    private final List<DecisionRejection> decisionRejections = Collections.synchronizedList(new ArrayList<>());
     private Optional<OrderRefusal> refusal = Optional.empty();
 
     @Override
@@ -83,6 +88,24 @@ public final class RecordingAuditTrail implements AuditTrail {
     }
 
     @Override
+    public void recordDecision(String sourceIp, SessionClaims session, DecisionWrite write)
+            throws OrderRefusedException {
+        try {
+            write.writeTo(null);
+        } catch (SQLException | GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
+        decidedOrders.add(write.getFolio());
+        sourceIps.add(sourceIp);
+    }
+
+    @Override
+    public void decisionRejected(String sourceIp, DecisionRejection rejection, String traceId) {
+        decisionRejections.add(rejection);
+        sourceIps.add(sourceIp);
+    }
+
+    @Override
     public void orderTampered(String sourceIp, TamperingReport report, String traceId) {
         tamperings.add(report);
         sourceIps.add(sourceIp);
@@ -90,6 +113,14 @@ public final class RecordingAuditTrail implements AuditTrail {
 
     public void refuseOrders(OrderRefusal reason) {
         refusal = Optional.of(reason);
+    }
+
+    public List<Folio> getDecidedOrders() {
+        return new ArrayList<>(decidedOrders);
+    }
+
+    public List<DecisionRejection> getDecisionRejections() {
+        return new ArrayList<>(decisionRejections);
     }
 
     public List<Folio> getStoredOrders() {
