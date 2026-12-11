@@ -13,9 +13,11 @@ import javax.net.ssl.SSLSocket;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.core.config.AppConfig;
+import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
-import mx.uv.fei.securevault.core.protocol.ResponseStatus;
-import mx.uv.fei.securevault.core.security.Secret;
+import mx.uv.fei.securevault.core.protocol.ErrorCategory;
+import mx.uv.fei.securevault.core.protocol.ResponseFactory;
+import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -24,17 +26,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 public class CoreServerTest {
 
-    private static final int EPHEMERAL_PORT = 0;
-    private static final int THREAD_COUNT = 2;
-    private static final int MAX_LINE_BYTES = 1024;
     private static final int OVERSIZED_LINE_BYTES = 2048;
-    private static final int REQUEST_TIMEOUT_MILLIS = 5000;
-    private static final int CONNECTION_LIFETIME_MILLIS = 60000;
-    private static final String UNUSED_DATABASE_URL = "jdbc:mysql://127.0.0.1:3306/securevault";
-    private static final String UNUSED_DATABASE_USER = "securevault_app";
-    private static final String UNUSED_DATABASE_PASSWORD = "not-used-in-server-tests";
     private static final char FILLER = 'x';
-    private static final String PING_REQUEST = "{\"action\":\"PING\"}";
+    private static final String LINE_FEED = "\n";
+    private static final String UNSIGNED_PING_REQUEST = "{\"action\":\"PING\"}";
     private static final List<String> MODERN_PROTOCOLS =
             Arrays.asList(TlsServerSocketFactory.TLS_1_3, TlsServerSocketFactory.TLS_1_2);
 
@@ -62,10 +57,31 @@ public class CoreServerTest {
 
     @Test
     public void serve_PingRequest_RespondsPong() throws Exception {
-        String responseLine = exchange(PING_REQUEST);
+        String responseLine = exchange(TestProxySigner.lineFor(TestProxySigner.PING_BODY));
 
         JsonObject response = JsonParser.parseString(responseLine).getAsJsonObject();
-        assertEquals(RequestHandler.PONG_MESSAGE, response.get(RequestHandler.MESSAGE_FIELD).getAsString());
+        assertEquals(RequestHandler.PONG_MESSAGE, response.get(ResponseFactory.MESSAGE_FIELD).getAsString());
+    }
+
+    @Test
+    public void serve_UnsignedPing_RespondsIntegrityCode() throws Exception {
+        String responseLine = exchange(UNSIGNED_PING_REQUEST);
+
+        JsonObject response = JsonParser.parseString(responseLine).getAsJsonObject();
+        assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void serve_UnsignedPing_ClosesConnection() throws Exception {
+        boolean closed;
+        try (SSLSocket socket = TestTlsClient.connect(keystorePath, server.getLocalPort())) {
+            TestTlsClient.send(socket, UNSIGNED_PING_REQUEST + LINE_FEED);
+            readResponseLine(socket);
+
+            closed = TestTlsClient.isClosedByServer(socket);
+        }
+
+        assertTrue(closed);
     }
 
     @Test
@@ -76,7 +92,7 @@ public class CoreServerTest {
         String responseLine = exchange(new String(oversized));
 
         JsonObject response = JsonParser.parseString(responseLine).getAsJsonObject();
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ErrorCategory.INVALID_INPUT.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
     @Test
@@ -90,11 +106,8 @@ public class CoreServerTest {
         assertTrue(MODERN_PROTOCOLS.contains(protocol));
     }
 
-    private static AppConfig testConfig() {
-        return new AppConfig(TestTlsClient.HOST, EPHEMERAL_PORT, keystorePath.toString(),
-                new Secret(TestKeystore.PASSWORD.toCharArray()), THREAD_COUNT, MAX_LINE_BYTES,
-                REQUEST_TIMEOUT_MILLIS, CONNECTION_LIFETIME_MILLIS, UNUSED_DATABASE_URL, UNUSED_DATABASE_USER,
-                new Secret(UNUSED_DATABASE_PASSWORD.toCharArray()));
+    private static AppConfig testConfig() throws Exception {
+        return new TestAppConfigBuilder().withKeystore(keystorePath, TestKeystore.PASSWORD).build();
     }
 
     private String exchange(String requestLine) throws Exception {
@@ -104,5 +117,12 @@ public class CoreServerTest {
         }
 
         return responseLine;
+    }
+
+    private void readResponseLine(SSLSocket socket) throws Exception {
+        int current = socket.getInputStream().read();
+        while (current >= 0 && current != LINE_FEED.charAt(0)) {
+            current = socket.getInputStream().read();
+        }
     }
 }

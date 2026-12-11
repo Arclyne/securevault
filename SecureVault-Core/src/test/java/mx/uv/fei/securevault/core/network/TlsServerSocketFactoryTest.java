@@ -10,7 +10,7 @@ import java.util.Arrays;
 import javax.net.ssl.SSLServerSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
-import mx.uv.fei.securevault.core.security.Secret;
+import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,17 +18,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 public class TlsServerSocketFactoryTest {
 
-    private static final int EPHEMERAL_PORT = 0;
     private static final int THREAD_COUNT = 1;
-    private static final int MAX_LINE_BYTES = 1024;
-    private static final int REQUEST_TIMEOUT_MILLIS = 5000;
-    private static final int CONNECTION_LIFETIME_MILLIS = 60000;
     private static final String WRONG_PASSWORD = "wrong-password";
     private static final String MISSING_KEYSTORE = "missing.p12";
     private static final String TLS_1_1 = "TLSv1.1";
-    private static final String UNUSED_DATABASE_URL = "jdbc:mysql://127.0.0.1:3306/securevault";
-    private static final String UNUSED_DATABASE_USER = "securevault_app";
-    private static final String UNUSED_DATABASE_PASSWORD = "not-used-in-tls-tests";
 
     @TempDir
     static Path folder;
@@ -41,14 +34,14 @@ public class TlsServerSocketFactoryTest {
     }
 
     @Test
-    public void create_WrongKeystorePassword_ThrowsTlsSetupException() {
+    public void create_WrongKeystorePassword_ThrowsTlsSetupException() throws Exception {
         AppConfig config = configFor(keystorePath, WRONG_PASSWORD);
 
         assertThrows(TlsSetupException.class, () -> TlsServerSocketFactory.create(config));
     }
 
     @Test
-    public void create_MissingKeystore_ThrowsTlsSetupException() {
+    public void create_MissingKeystore_ThrowsTlsSetupException() throws Exception {
         AppConfig config = configFor(folder.resolve(MISSING_KEYSTORE), TestKeystore.PASSWORD);
 
         assertThrows(TlsSetupException.class, () -> TlsServerSocketFactory.create(config));
@@ -64,10 +57,7 @@ public class TlsServerSocketFactoryTest {
         assertFalse(Arrays.asList(enabledProtocols).contains(TLS_1_1));
     }
 
-    private AppConfig configFor(Path keystore, String keystorePassword) {
-        return new AppConfig(TestTlsClient.HOST, EPHEMERAL_PORT, keystore.toString(),
-                new Secret(keystorePassword.toCharArray()), THREAD_COUNT, MAX_LINE_BYTES, REQUEST_TIMEOUT_MILLIS,
-                CONNECTION_LIFETIME_MILLIS, UNUSED_DATABASE_URL, UNUSED_DATABASE_USER,
-                new Secret(UNUSED_DATABASE_PASSWORD.toCharArray()));
+    private AppConfig configFor(Path keystore, String keystorePassword) throws Exception {
+        return new TestAppConfigBuilder().withKeystore(keystore, keystorePassword).withThreadCount(THREAD_COUNT).build();
     }
 }

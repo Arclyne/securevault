@@ -1,6 +1,9 @@
 package mx.uv.fei.securevault.core.config;
 
 
+import javax.crypto.SecretKey;
+
+import mx.uv.fei.securevault.core.domain.AccessKeyId;
 import mx.uv.fei.securevault.core.security.Secret;
 
 
@@ -17,10 +20,13 @@ public final class AppConfig {
     private final String databaseUrl;
     private final String databaseUser;
     private final Secret databasePassword;
+    private final AccessKeyId proxyAccessKeyId;
+    private final SecretKey proxyKey;
 
     public AppConfig(String serverHost, int serverPort, String keystorePath, Secret keystorePassword,
                      int threadCount, int maxLineBytes, int requestTimeoutMillis, int connectionLifetimeMillis,
-                     String databaseUrl, String databaseUser, Secret databasePassword) {
+                     String databaseUrl, String databaseUser, Secret databasePassword,
+                     AccessKeyId proxyAccessKeyId, SecretKey proxyKey) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
         this.keystorePath = keystorePath;
@@ -32,6 +38,8 @@ public final class AppConfig {
         this.databaseUrl = databaseUrl;
         this.databaseUser = databaseUser;
         this.databasePassword = databasePassword;
+        this.proxyAccessKeyId = proxyAccessKeyId;
+        this.proxyKey = proxyKey;
     }
 
     public String getServerHost() {
@@ -76,6 +84,14 @@ public final class AppConfig {
 
     public Secret getDatabasePassword() {
         return databasePassword;
+    }
+
+    public AccessKeyId getProxyAccessKeyId() {
+        return proxyAccessKeyId;
+    }
+
+    public SecretKey getProxyKey() {
+        return proxyKey;
     }
 
     public void clearSecrets() {

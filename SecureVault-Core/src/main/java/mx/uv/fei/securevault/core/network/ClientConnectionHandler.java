@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
+import mx.uv.fei.securevault.core.protocol.RequestOutcome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,8 +39,6 @@ public final class ClientConnectionHandler implements Runnable {
         String remoteAddress = String.valueOf(socket.getRemoteSocketAddress());
         try (Socket clientSocket = socket) {
             serveRequests(clientSocket);
-        } catch (InvalidFrameException e) {
-            log.warn("Trama inválida desde {}: {}", remoteAddress, e.getMessage());
         } catch (SocketTimeoutException e) {
             log.info("Tiempo agotado, conexión cerrada: {}", remoteAddress);
         } catch (IOException e) {
@@ -55,17 +54,26 @@ public final class ClientConnectionHandler implements Runnable {
         LineReader reader = new LineReader(input, maxLineBytes);
         OutputStream output = clientSocket.getOutputStream();
         try {
-            input.startRequest();
-            Optional<String> requestLine = reader.readLine();
-            while (requestLine.isPresent()) {
-                writeLine(output, requestHandler.handle(requestLine.get()));
+            boolean connectionKept = true;
+            while (connectionKept) {
                 input.startRequest();
-                requestLine = reader.readLine();
+                connectionKept = answerNextRequest(reader, output);
             }
         } catch (InvalidFrameException e) {
-            writeLine(output, requestHandler.buildErrorResponse());
-            throw e;
+            writeLine(output, requestHandler.rejectInvalidFrame(e.getMessage()).getResponseLine());
         }
+    }
+
+    private boolean answerNextRequest(LineReader reader, OutputStream output) throws IOException {
+        Optional<String> requestLine = reader.readLine();
+        boolean connectionKept = false;
+        if (requestLine.isPresent()) {
+            RequestOutcome outcome = requestHandler.handle(requestLine.get());
+            writeLine(output, outcome.getResponseLine());
+            connectionKept = outcome.isConnectionKept();
+        }
+
+        return connectionKept;
     }
 
     private void writeLine(OutputStream output, String line) throws IOException {

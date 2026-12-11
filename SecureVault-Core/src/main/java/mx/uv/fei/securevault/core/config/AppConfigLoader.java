@@ -6,10 +6,17 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Base64;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+
+import mx.uv.fei.securevault.core.domain.AccessKeyId;
+import mx.uv.fei.securevault.core.domain.InvalidDomainValueException;
+import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.Secret;
 
 
@@ -17,6 +24,9 @@ public final class AppConfigLoader {
 
     public static final String DB_PASSWORD_VARIABLE = "SV_DB_PASSWORD";
     public static final String KEYSTORE_PASSWORD_VARIABLE = "SV_KEYSTORE_PASSWORD";
+    public static final String PROXY_KEY_VARIABLE = "SV_PROXY_PSK";
+    public static final String PROXY_ACCESS_KEY_ID_KEY = "proxy.access.key.id";
+    public static final int MINIMUM_PROXY_KEY_BYTES = 32;
     public static final String SERVER_HOST_KEY = "server.host";
     public static final String SERVER_PORT_KEY = "server.port";
     public static final String SERVER_KEYSTORE_KEY = "server.keystore";
@@ -56,9 +66,12 @@ public final class AppConfigLoader {
         String databaseUser = readRequired(properties, DB_USER_KEY);
         Secret keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
         Secret databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
+        AccessKeyId proxyAccessKeyId = readAccessKeyId(properties);
+        SecretKey proxyKey = readProxyKey(environment);
 
         return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, maxLineBytes,
-                requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword);
+                requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword,
+                proxyAccessKeyId, proxyKey);
     }
 
     private static Properties readProperties(Path path) throws ConfigException {
@@ -137,12 +150,58 @@ public final class AppConfigLoader {
         return url;
     }
 
-    private static Secret readSecret(Function<String, String> environment, String variable) throws ConfigException {
+    private static AccessKeyId readAccessKeyId(Properties properties) throws ConfigException {
+        AccessKeyId accessKeyId;
+        try {
+            accessKeyId = AccessKeyId.of(readRequired(properties, PROXY_ACCESS_KEY_ID_KEY));
+        } catch (InvalidDomainValueException e) {
+            throw new ConfigException(PROXY_ACCESS_KEY_ID_KEY + " no es válido", e);
+        }
+
+        return accessKeyId;
+    }
+
+    private static SecretKey readProxyKey(Function<String, String> environment) throws ConfigException {
+        byte[] keyBytes = decodeProxyKey(readEnvironment(environment, PROXY_KEY_VARIABLE));
+        SecretKey proxyKey;
+        try {
+            requireMinimumKeyLength(keyBytes);
+            proxyKey = new SecretKeySpec(keyBytes, MessageAuthenticator.ALGORITHM);
+        } finally {
+            Secret.wipe(keyBytes);
+        }
+
+        return proxyKey;
+    }
+
+    private static void requireMinimumKeyLength(byte[] keyBytes) throws ConfigException {
+        if (keyBytes.length < MINIMUM_PROXY_KEY_BYTES) {
+            throw new ConfigException(PROXY_KEY_VARIABLE + " debe tener al menos " + MINIMUM_PROXY_KEY_BYTES + " bytes");
+        }
+    }
+
+    private static byte[] decodeProxyKey(String encodedKey) throws ConfigException {
+        byte[] keyBytes;
+        try {
+            keyBytes = Base64.getDecoder().decode(encodedKey);
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException(PROXY_KEY_VARIABLE + " no es Base64 válido", e);
+        }
+
+        return keyBytes;
+    }
+
+    private static String readEnvironment(Function<String, String> environment, String variable) throws ConfigException {
         String value = environment.apply(variable);
         if (value == null || value.isEmpty()) {
             throw new ConfigException("Falta la variable de entorno " + variable);
         }
-        char[] characters = value.toCharArray();
+
+        return value;
+    }
+
+    private static Secret readSecret(Function<String, String> environment, String variable) throws ConfigException {
+        char[] characters = readEnvironment(environment, variable).toCharArray();
         Secret secret = new Secret(characters);
         Secret.wipe(characters);
 

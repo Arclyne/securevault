@@ -12,6 +12,7 @@ import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
+import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,9 @@ public class DatabaseConnectionFactoryTest {
         String value = System.getenv(variable);
         if (value == null && AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
             value = UNUSED_KEYSTORE_PASSWORD;
+        }
+        if (value == null && AppConfigLoader.PROXY_KEY_VARIABLE.equals(variable)) {
+            value = TestProxySigner.ENCODED_KEY;
         }
 
         return value;

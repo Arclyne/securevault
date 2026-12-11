@@ -2,96 +2,103 @@ package mx.uv.fei.securevault.core.protocol;
 
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import mx.uv.fei.securevault.core.security.MessageAuthenticator;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 
 public class RequestHandlerTest {
 
-    private static final String PING_REQUEST = "{\"action\":\"PING\"}";
-    private static final String UNKNOWN_ACTION_REQUEST = "{\"action\":\"DELETE_ALL\"}";
-    private static final String LOWERCASE_PING_REQUEST = "{\"action\":\"ping\"}";
-    private static final String MISSING_ACTION_REQUEST = "{\"other\":\"PING\"}";
-    private static final String NUMERIC_ACTION_REQUEST = "{\"action\":1}";
-    private static final String ARRAY_REQUEST = "[\"PING\"]";
-    private static final String MALFORMED_REQUEST = "{\"action\":";
-    private static final String PLAIN_TEXT_REQUEST = "PING";
+    private static final String UNSIGNED_PING = "{\"action\":\"PING\"}";
+    private static final String UNKNOWN_ACTION_BODY = "{\"action\":\"DELETE_ALL\"}";
+    private static final String FRAME_DETAIL = "La línea supera el máximo";
+    private static final String EIGHT_HEX_DIGITS = "^[0-9A-F]{8}$";
 
-    private final RequestHandler requestHandler = new RequestHandler();
+    private RequestHandler requestHandler;
 
-    @Test
-    public void handle_PingAction_ReturnsOkStatus() {
-        JsonObject response = handle(PING_REQUEST);
-
-        assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+    @BeforeEach
+    public void createHandler() throws Exception {
+        ProxyAuthenticator authenticator = new ProxyAuthenticator(TestProxySigner.keyId(),
+                new MessageAuthenticator(TestProxySigner.key()));
+        requestHandler = new RequestHandler(authenticator, new TraceIdGenerator());
     }
 
     @Test
-    public void handle_PingAction_ReturnsPongMessage() {
-        JsonObject response = handle(PING_REQUEST);
+    public void handle_SignedPing_ReturnsOkStatus() throws Exception {
+        JsonObject response = responseOf(requestHandler.handle(TestProxySigner.lineFor(TestProxySigner.PING_BODY)));
 
-        assertEquals(RequestHandler.PONG_MESSAGE, response.get(RequestHandler.MESSAGE_FIELD).getAsString());
+        assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(ResponseFactory.STATUS_FIELD).getAsString());
     }
 
     @Test
-    public void handle_UnknownAction_ReturnsErrorStatus() {
-        JsonObject response = handle(UNKNOWN_ACTION_REQUEST);
+    public void handle_SignedPing_ReturnsPongMessage() throws Exception {
+        JsonObject response = responseOf(requestHandler.handle(TestProxySigner.lineFor(TestProxySigner.PING_BODY)));
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(RequestHandler.PONG_MESSAGE, response.get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
 
     @Test
-    public void handle_UnknownAction_ReturnsGenericMessage() {
-        JsonObject response = handle(UNKNOWN_ACTION_REQUEST);
+    public void handle_SignedPing_KeepsConnection() throws Exception {
+        RequestOutcome outcome = requestHandler.handle(TestProxySigner.lineFor(TestProxySigner.PING_BODY));
 
-        assertEquals(RequestHandler.INVALID_REQUEST_MESSAGE, response.get(RequestHandler.MESSAGE_FIELD).getAsString());
+        assertTrue(outcome.isConnectionKept());
     }
 
     @Test
-    public void handle_LowercaseAction_ReturnsErrorStatus() {
-        JsonObject response = handle(LOWERCASE_PING_REQUEST);
+    public void handle_UnsignedPing_ReturnsIntegrityCode() {
+        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING));
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
     @Test
-    public void handle_MissingAction_ReturnsErrorStatus() {
-        JsonObject response = handle(MISSING_ACTION_REQUEST);
+    public void handle_UnsignedPing_ClosesConnection() {
+        RequestOutcome outcome = requestHandler.handle(UNSIGNED_PING);
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertFalse(outcome.isConnectionKept());
     }
 
     @Test
-    public void handle_NumericAction_ReturnsErrorStatus() {
-        JsonObject response = handle(NUMERIC_ACTION_REQUEST);
+    public void handle_UnsignedPing_ReturnsTraceId() {
+        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING));
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertTrue(response.get(ResponseFactory.TRACE_ID_FIELD).getAsString().matches(EIGHT_HEX_DIGITS));
     }
 
     @Test
-    public void handle_JsonArray_ReturnsErrorStatus() {
-        JsonObject response = handle(ARRAY_REQUEST);
+    public void handle_UnsignedPing_HidesCause() {
+        JsonObject response = responseOf(requestHandler.handle(UNSIGNED_PING));
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertFalse(response.has(ResponseFactory.MESSAGE_FIELD));
     }
 
     @Test
-    public void handle_MalformedJson_ReturnsErrorStatus() {
-        JsonObject response = handle(MALFORMED_REQUEST);
+    public void handle_SignedUnknownAction_ReturnsInvalidInputCode() throws Exception {
+        JsonObject response = responseOf(requestHandler.handle(TestProxySigner.lineFor(UNKNOWN_ACTION_BODY)));
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ErrorCategory.INVALID_INPUT.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
     }
 
     @Test
-    public void handle_PlainText_ReturnsErrorStatus() {
-        JsonObject response = handle(PLAIN_TEXT_REQUEST);
+    public void handle_SignedUnknownAction_KeepsConnection() throws Exception {
+        RequestOutcome outcome = requestHandler.handle(TestProxySigner.lineFor(UNKNOWN_ACTION_BODY));
 
-        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertTrue(outcome.isConnectionKept());
     }
 
-    private JsonObject handle(String request) {
-        return JsonParser.parseString(requestHandler.handle(request)).getAsJsonObject();
+    @Test
+    public void rejectInvalidFrame_AnyDetail_ClosesConnection() {
+        RequestOutcome outcome = requestHandler.rejectInvalidFrame(FRAME_DETAIL);
+
+        assertFalse(outcome.isConnectionKept());
+    }
+
+    private JsonObject responseOf(RequestOutcome outcome) {
+        return JsonParser.parseString(outcome.getResponseLine()).getAsJsonObject();
     }
 }
