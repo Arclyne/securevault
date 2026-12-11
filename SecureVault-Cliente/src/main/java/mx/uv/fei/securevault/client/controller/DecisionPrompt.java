@@ -28,7 +28,7 @@ final class DecisionPrompt {
         SignedDecision signed;
         try {
             signed = new DecisionSigner(Clock.systemUTC(), privateKey).sign(order, decision);
-        } catch (GeneralSecurityException e) {
+        } catch (GeneralSecurityException | RuntimeException e) {
             Arrays.fill(totpCode, '\0');
             throw e;
         }

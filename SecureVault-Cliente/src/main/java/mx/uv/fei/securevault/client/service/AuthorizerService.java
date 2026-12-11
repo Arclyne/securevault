@@ -63,7 +63,8 @@ public final class AuthorizerService {
     private static void requireConfirmation(JsonObject data, SignedDecision decision) throws ServerCallException {
         boolean confirmed = ORDER_DECIDED_MESSAGE.equals(ServerResponse.textOf(data, MESSAGE_FIELD))
                 && decision.getFolio().equals(ServerResponse.textOf(data, OrderJsonReader.FOLIO_FIELD))
-                && decision.getDecision().getProtocolValue().equals(ServerResponse.textOf(data, STATUS_FIELD));
+                && decision.getDecision().getProtocolValue().equals(ServerResponse.textOf(data, STATUS_FIELD))
+                && decision.getDecidedAt().equals(ServerResponse.textOf(data, DECIDED_AT_FIELD));
         if (!confirmed) {
             throw new ServerCallException(ServerCallException.NO_CODE, UNCONFIRMED_DECISION_MESSAGE);
         }

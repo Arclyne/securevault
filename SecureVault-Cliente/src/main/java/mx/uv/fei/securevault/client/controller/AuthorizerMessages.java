@@ -32,6 +32,7 @@ final class AuthorizerMessages {
 
     private static Map<Integer, String> decisionTexts() {
         Map<Integer, String> texts = new HashMap<>(TEXTS);
+        texts.put(ServerCallException.NO_CODE, "No se supo si el dictamen se guardó; revisa la lista.");
         texts.put(INVALID_INPUT_CODE, "La orden ya no está pendiente, o la hora de tu equipo difiere más de "
                 + "2 minutos de la del servidor. Actualiza la lista.");
         texts.put(INTEGRITY_FAILURE_CODE, "El servidor no aceptó tu firma o la orden no pasó su revisión de "
@@ -40,6 +41,10 @@ final class AuthorizerMessages {
                 + "esté cargada.");
 
         return Collections.unmodifiableMap(texts);
+    }
+
+    static boolean mayHaveBeenSaved(ServerCallException failure) {
+        return failure.getCode() == ServerCallException.NO_CODE || failure.getCode() == INVALID_INPUT_CODE;
     }
 
     static String decisionTextFor(ServerCallException failure) {

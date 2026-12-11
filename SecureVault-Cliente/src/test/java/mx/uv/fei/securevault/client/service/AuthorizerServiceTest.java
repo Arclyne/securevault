@@ -185,6 +185,24 @@ class AuthorizerServiceTest {
         assertThrows(ServerCallException.class, () -> service.decideOrder(session(), rejection(), TOTP));
     }
 
+    @Test
+    void decideOrder_OtherMessageInAnswer_IsRejected() {
+        JsonObject answer = decidedAnswer(FOLIO, "RECHAZADA");
+        answer.addProperty("message", "SOMETHING_ELSE");
+        AuthorizerService service = new AuthorizerService(new RecordingChannel(answer));
+
+        assertThrows(ServerCallException.class, () -> service.decideOrder(session(), rejection(), TOTP));
+    }
+
+    @Test
+    void decideOrder_OtherDecidedAtInAnswer_IsRejected() {
+        JsonObject answer = decidedAnswer(FOLIO, "RECHAZADA");
+        answer.addProperty("decidedAt", "2026-12-11T17:06:00.000Z");
+        AuthorizerService service = new AuthorizerService(new RecordingChannel(answer));
+
+        assertThrows(ServerCallException.class, () -> service.decideOrder(session(), rejection(), TOTP));
+    }
+
     private static SignedDecision rejection() {
         return new SignedDecision(FOLIO, Decision.REJECT, DECIDED_AT, new byte[]{1, 2, 3});
     }

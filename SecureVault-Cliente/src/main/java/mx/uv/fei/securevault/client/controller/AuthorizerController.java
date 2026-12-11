@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.client.controller;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.security.GeneralSecurityException;
 import java.util.StringJoiner;
 import java.util.function.Function;
@@ -50,6 +51,7 @@ public class AuthorizerController {
     private static final String RETRY_CODE_TEXT =
             "El servidor no aceptó el código. Intenta otra vez con un código nuevo.";
     private static final String KEY_NOT_OPENED_TEXT = "No se pudo abrir tu llave. Revisa la contraseña.";
+    private static final String KEY_MISSING_TEXT = "No se encontró tu archivo de llave en la carpeta .securevault.";
     private static final String KEY_INCOMPLETE_TEXT = "Tu archivo de llave no tiene la llave de tu usuario.";
     private static final String NOT_SIGNED_TEXT = "No se pudo firmar el dictamen.";
     private static final int MAX_REJECTED_CODES = 2;
@@ -62,6 +64,7 @@ public class AuthorizerController {
     private ReviewedOrder shownOrder;
     private String decisionNotice = "";
     private int rejectedCodes;
+    private boolean busy;
 
     @FXML
     private Label sessionUserLabel;
@@ -268,6 +271,8 @@ public class AuthorizerController {
                 statusLabel.setText(e.getMessage());
             } catch (IllegalStateException e) {
                 statusLabel.setText(KEY_INCOMPLETE_TEXT);
+            } catch (NoSuchFileException e) {
+                statusLabel.setText(KEY_MISSING_TEXT);
             } catch (IOException e) {
                 statusLabel.setText(KEY_NOT_OPENED_TEXT);
             } catch (GeneralSecurityException e) {
@@ -298,12 +303,20 @@ public class AuthorizerController {
     private void decisionSaved(SignedDecision decision) {
         rejectedCodes = 0;
         decisionNotice = String.format(DECIDED_TEXT, decision.getFolio(), decision.getDecision().getResultText());
+        pendingOrdersTableView.getSelectionModel().clearSelection();
+        clearDetail();
         refreshPendingOrders();
+        statusLabel.setText(decisionNotice);
     }
 
     private void decisionFailed(ServerCallException failure) {
         if (failure.getCode() == AuthorizerMessages.SESSION_REJECTED_CODE) {
             codeRejected();
+        } else if (AuthorizerMessages.mayHaveBeenSaved(failure)) {
+            decisionNotice = AuthorizerMessages.decisionTextFor(failure) + " ";
+            pendingOrdersTableView.getSelectionModel().clearSelection();
+            clearDetail();
+            refreshPendingOrders();
         } else {
             setBusy(false);
             statusLabel.setText(AuthorizerMessages.decisionTextFor(failure));
@@ -316,7 +329,7 @@ public class AuthorizerController {
             setBusy(false);
             statusLabel.setText(RETRY_CODE_TEXT);
         } else {
-            navigator.showLogin(SESSION_EXPIRED_TEXT);
+            navigator.endSession(SESSION_EXPIRED_TEXT);
         }
     }
 
@@ -325,8 +338,9 @@ public class AuthorizerController {
         if (failure.getCode() == AuthorizerMessages.SESSION_REJECTED_CODE) {
             navigator.showLogin(SESSION_EXPIRED_TEXT);
         } else {
-            statusLabel.setText(AuthorizerMessages.textFor(failure));
+            statusLabel.setText(decisionNotice + AuthorizerMessages.textFor(failure));
         }
+        decisionNotice = "";
     }
 
     private void clearDetail() {
@@ -344,12 +358,13 @@ public class AuthorizerController {
     }
 
     private void refreshDecisionButtons() {
-        boolean decidable = canDecide() && !pendingOrdersTableView.isDisabled();
+        boolean decidable = canDecide() && !busy;
         rejectOrderButton.setDisable(!decidable);
         approveOrderButton.setDisable(!decidable);
     }
 
     private void setBusy(boolean busy) {
+        this.busy = busy;
         refreshPendingOrdersButton.setDisable(busy);
         pendingOrdersTableView.setDisable(busy);
         logOutButton.setDisable(busy);

@@ -35,6 +35,15 @@ class OrderDetailTest {
     }
 
     @Test
+    void toSignedDecisionText_RejectionWithTwoDocuments_AddsRequesterDecisionAndTime() {
+        OrderDetail order = orderWith("PENDIENTE", document(FIRST_HASH), document(SECOND_HASH));
+
+        assertEquals("operador1|" + FOLIO + "|1500.00|Jos\u00e9 P\u00e9rez|Pago de factura 12\nmarzo|" + FIRST_HASH
+                + "|" + SECOND_HASH + "|RECHAZADA|2026-12-11T17:05:00.123Z",
+                order.toSignedDecisionText(Decision.REJECT, "2026-12-11T17:05:00.123Z"));
+    }
+
+    @Test
     void isPending_PendingStatus_ReturnsTrue() {
         assertTrue(orderWith("PENDIENTE", document(FIRST_HASH)).isPending());
     }
