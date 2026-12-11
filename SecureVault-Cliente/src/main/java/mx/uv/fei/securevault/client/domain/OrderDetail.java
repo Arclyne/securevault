@@ -51,6 +51,16 @@ public final class OrderDetail {
         return text.toString();
     }
 
+    public String toSignedDecisionText(Decision decision, String decidedAt) {
+        StringJoiner text = new StringJoiner(SEPARATOR);
+        text.add(requester);
+        text.add(toSignedOrderText());
+        text.add(decision.getProtocolValue());
+        text.add(decidedAt);
+
+        return text.toString();
+    }
+
     public boolean isPending() {
         return PENDING_STATUS.equals(status);
     }

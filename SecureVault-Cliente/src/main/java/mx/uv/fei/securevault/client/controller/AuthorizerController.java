@@ -2,6 +2,7 @@ package mx.uv.fei.securevault.client.controller;
 
 import java.io.File;
 import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.StringJoiner;
 import java.util.function.Function;
 
@@ -14,11 +15,13 @@ import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.stage.DirectoryChooser;
 import mx.uv.fei.securevault.client.crypto.RequesterSignatureCheck;
+import mx.uv.fei.securevault.client.domain.Decision;
 import mx.uv.fei.securevault.client.domain.OrderDetail;
 import mx.uv.fei.securevault.client.domain.PendingOrder;
 import mx.uv.fei.securevault.client.domain.PendingOrderList;
 import mx.uv.fei.securevault.client.domain.ReceivedDocument;
 import mx.uv.fei.securevault.client.domain.ReviewedOrder;
+import mx.uv.fei.securevault.client.domain.SignedDecision;
 import mx.uv.fei.securevault.client.navigation.BackgroundWork;
 import mx.uv.fei.securevault.client.navigation.ViewNavigator;
 import mx.uv.fei.securevault.client.network.ServerCallException;
@@ -41,6 +44,15 @@ public class AuthorizerController {
     private static final String SAVED_TEXT = "Documentos guardados en ";
     private static final String NOT_SAVED_TEXT = "No se pudo guardar. ¿Ya existe un archivo con ese nombre?";
     private static final String CHOOSE_FOLDER_TITLE = "Elegir carpeta para guardar los documentos";
+    private static final String OWN_ORDER_TEXT = "No puedes decidir una orden que tú creaste.";
+    private static final String SENDING_DECISION_TEXT = "Enviando el dictamen...";
+    private static final String DECIDED_TEXT = "Orden %s %s. ";
+    private static final String RETRY_CODE_TEXT =
+            "El servidor no aceptó el código. Intenta otra vez con un código nuevo.";
+    private static final String KEY_NOT_OPENED_TEXT = "No se pudo abrir tu llave. Revisa la contraseña.";
+    private static final String KEY_INCOMPLETE_TEXT = "Tu archivo de llave no tiene la llave de tu usuario.";
+    private static final String NOT_SIGNED_TEXT = "No se pudo firmar el dictamen.";
+    private static final int MAX_REJECTED_CODES = 2;
     private static final String HASH_SEPARATOR = "\n";
     private static final String NAME_SEPARATOR = ", ";
 
@@ -48,6 +60,8 @@ public class AuthorizerController {
     private final UserSession session;
     private final AuthorizerService authorizerService;
     private ReviewedOrder shownOrder;
+    private String decisionNotice = "";
+    private int rejectedCodes;
 
     @FXML
     private Label sessionUserLabel;
@@ -130,7 +144,8 @@ public class AuthorizerController {
         setBusy(false);
         clearDetail();
         pendingOrdersTableView.getItems().setAll(list.getOrders());
-        String text = LIST_READY_TEXT + list.getOrders().size();
+        String text = decisionNotice + LIST_READY_TEXT + list.getOrders().size();
+        decisionNotice = "";
         if (list.getSkipped() > 0) {
             text += SKIPPED_TEXT + list.getSkipped();
         }
@@ -171,6 +186,7 @@ public class AuthorizerController {
         requesterSignatureLabel.setText(reviewed.getVerdict().getDisplayText());
         openDocumentButton.setDisable(!reviewed.isTrusted());
         statusLabel.setText(decisionHintFor(reviewed));
+        refreshDecisionButtons();
     }
 
     private static String joinedNames(OrderDetail order) {
@@ -191,12 +207,14 @@ public class AuthorizerController {
         return hashes.toString();
     }
 
-    private static String decisionHintFor(ReviewedOrder reviewed) {
+    private String decisionHintFor(ReviewedOrder reviewed) {
         String hint = "";
         if (!reviewed.isTrusted()) {
             hint = NOT_TRUSTED_TEXT;
         } else if (!reviewed.getOrder().isPending()) {
             hint = NOT_PENDING_TEXT + reviewed.getOrder().getStatus();
+        } else if (isOwnOrder(reviewed)) {
+            hint = OWN_ORDER_TEXT;
         }
 
         return hint;
@@ -228,12 +246,78 @@ public class AuthorizerController {
         }
     }
 
+    private boolean isOwnOrder(ReviewedOrder reviewed) {
+        return session.getUsername().equals(reviewed.getOrder().getRequester());
+    }
+
     @FXML
     private void rejectOrder() {
+        decide(Decision.REJECT);
     }
 
     @FXML
     private void approveOrder() {
+        decide(Decision.APPROVE);
+    }
+
+    private void decide(Decision decision) {
+        if (canDecide()) {
+            try {
+                sendDecision(DecisionPrompt.ask(session, shownOrder.getOrder(), decision));
+            } catch (IllegalArgumentException e) {
+                statusLabel.setText(e.getMessage());
+            } catch (IllegalStateException e) {
+                statusLabel.setText(KEY_INCOMPLETE_TEXT);
+            } catch (IOException e) {
+                statusLabel.setText(KEY_NOT_OPENED_TEXT);
+            } catch (GeneralSecurityException e) {
+                statusLabel.setText(NOT_SIGNED_TEXT);
+            }
+        }
+    }
+
+    private boolean canDecide() {
+        return shownOrder != null && shownOrder.isDecidable() && !isOwnOrder(shownOrder);
+    }
+
+    private void sendDecision(PreparedDecision prepared) {
+        setBusy(true);
+        statusLabel.setText(SENDING_DECISION_TEXT);
+        SignedDecision decision = prepared.getDecision();
+        BackgroundWork.run(() -> submit(prepared), done -> decisionSaved(decision), this::decisionFailed);
+    }
+
+    private Boolean submit(PreparedDecision prepared) throws ServerCallException {
+        try (PreparedDecision sending = prepared) {
+            authorizerService.decideOrder(session, sending.getDecision(), sending.getTotpCode());
+        }
+
+        return Boolean.TRUE;
+    }
+
+    private void decisionSaved(SignedDecision decision) {
+        rejectedCodes = 0;
+        decisionNotice = String.format(DECIDED_TEXT, decision.getFolio(), decision.getDecision().getResultText());
+        refreshPendingOrders();
+    }
+
+    private void decisionFailed(ServerCallException failure) {
+        if (failure.getCode() == AuthorizerMessages.SESSION_REJECTED_CODE) {
+            codeRejected();
+        } else {
+            setBusy(false);
+            statusLabel.setText(AuthorizerMessages.decisionTextFor(failure));
+        }
+    }
+
+    private void codeRejected() {
+        rejectedCodes++;
+        if (rejectedCodes < MAX_REJECTED_CODES) {
+            setBusy(false);
+            statusLabel.setText(RETRY_CODE_TEXT);
+        } else {
+            navigator.showLogin(SESSION_EXPIRED_TEXT);
+        }
     }
 
     private void requestFailed(ServerCallException failure) {
@@ -256,11 +340,19 @@ public class AuthorizerController {
         documentHashLabel.setText(EMPTY_TEXT);
         requesterSignatureLabel.setText(NOT_VERIFIED_TEXT);
         openDocumentButton.setDisable(true);
+        refreshDecisionButtons();
+    }
+
+    private void refreshDecisionButtons() {
+        boolean decidable = canDecide() && !pendingOrdersTableView.isDisabled();
+        rejectOrderButton.setDisable(!decidable);
+        approveOrderButton.setDisable(!decidable);
     }
 
     private void setBusy(boolean busy) {
         refreshPendingOrdersButton.setDisable(busy);
         pendingOrdersTableView.setDisable(busy);
         logOutButton.setDisable(busy);
+        refreshDecisionButtons();
     }
 }

@@ -9,9 +9,11 @@ import java.util.Base64;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import mx.uv.fei.securevault.client.domain.Decision;
 import mx.uv.fei.securevault.client.domain.OrderDetail;
 import mx.uv.fei.securevault.client.domain.PendingOrderList;
 import mx.uv.fei.securevault.client.domain.Role;
+import mx.uv.fei.securevault.client.domain.SignedDecision;
 import mx.uv.fei.securevault.client.network.ServerCallException;
 import mx.uv.fei.securevault.client.session.UserSession;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,8 @@ class AuthorizerServiceTest {
     private static final String FOLIO = "3f2b8c1e-5a7d-4e2f-9b1c-0d6e8f4a2c71";
     private static final String OTHER_FOLIO = "00000000-0000-4000-8000-000000000000";
     private static final String TOKEN = "token-value";
+    private static final String DECIDED_AT = "2026-12-11T17:05:00.123Z";
+    private static final char[] TOTP = "123456".toCharArray();
     private static final byte[] CONTENT = "%PDF-1.7".getBytes(StandardCharsets.US_ASCII);
     private static final String ENCODED_CONTENT = Base64.getEncoder().encodeToString(CONTENT);
 
@@ -119,6 +123,80 @@ class AuthorizerServiceTest {
         AuthorizerService service = new AuthorizerService(new RecordingChannel(answer));
 
         assertThrows(ServerCallException.class, () -> service.listPendingOrders(session()));
+    }
+
+    @Test
+    void decideOrder_ConfirmedAnswer_SendsDecideAction() throws ServerCallException {
+        RecordingChannel channel = new RecordingChannel(decidedAnswer(FOLIO, "RECHAZADA"));
+
+        new AuthorizerService(channel).decideOrder(session(), rejection(), TOTP);
+
+        assertEquals("DECIDE_ORDER", channel.lastRequest().get("action").getAsString());
+    }
+
+    @Test
+    void decideOrder_ConfirmedAnswer_SendsProtocolDecision() throws ServerCallException {
+        RecordingChannel channel = new RecordingChannel(decidedAnswer(FOLIO, "RECHAZADA"));
+
+        new AuthorizerService(channel).decideOrder(session(), rejection(), TOTP);
+
+        assertEquals("RECHAZADA", channel.lastRequest().get("decision").getAsString());
+    }
+
+    @Test
+    void decideOrder_ConfirmedAnswer_SendsDecidedAt() throws ServerCallException {
+        RecordingChannel channel = new RecordingChannel(decidedAnswer(FOLIO, "RECHAZADA"));
+
+        new AuthorizerService(channel).decideOrder(session(), rejection(), TOTP);
+
+        assertEquals(DECIDED_AT, channel.lastRequest().get("decidedAt").getAsString());
+    }
+
+    @Test
+    void decideOrder_ConfirmedAnswer_SendsTotpCode() throws ServerCallException {
+        RecordingChannel channel = new RecordingChannel(decidedAnswer(FOLIO, "RECHAZADA"));
+
+        new AuthorizerService(channel).decideOrder(session(), rejection(), TOTP);
+
+        assertEquals("123456", channel.lastRequest().get("totpCode").getAsString());
+    }
+
+    @Test
+    void decideOrder_ConfirmedAnswer_SendsSignatureInBase64() throws ServerCallException {
+        RecordingChannel channel = new RecordingChannel(decidedAnswer(FOLIO, "RECHAZADA"));
+
+        new AuthorizerService(channel).decideOrder(session(), rejection(), TOTP);
+
+        assertEquals("AQID", channel.lastRequest().get("authorizerSignature").getAsString());
+    }
+
+    @Test
+    void decideOrder_OtherStatusInAnswer_IsRejected() {
+        AuthorizerService service = new AuthorizerService(new RecordingChannel(decidedAnswer(FOLIO, "APROBADA")));
+
+        assertThrows(ServerCallException.class, () -> service.decideOrder(session(), rejection(), TOTP));
+    }
+
+    @Test
+    void decideOrder_OtherFolioInAnswer_IsRejected() {
+        AuthorizerService service = new AuthorizerService(new RecordingChannel(
+                decidedAnswer(OTHER_FOLIO, "RECHAZADA")));
+
+        assertThrows(ServerCallException.class, () -> service.decideOrder(session(), rejection(), TOTP));
+    }
+
+    private static SignedDecision rejection() {
+        return new SignedDecision(FOLIO, Decision.REJECT, DECIDED_AT, new byte[]{1, 2, 3});
+    }
+
+    private static JsonObject decidedAnswer(String folio, String status) {
+        JsonObject answer = new JsonObject();
+        answer.addProperty("message", "ORDER_DECIDED");
+        answer.addProperty("folio", folio);
+        answer.addProperty("status", status);
+        answer.addProperty("decidedAt", DECIDED_AT);
+
+        return answer;
     }
 
     private static UserSession session() {
