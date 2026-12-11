@@ -19,6 +19,7 @@ public final class OrderIntegrityAuditor implements OrderIntegrity {
 
     private static final Logger log = LoggerFactory.getLogger(OrderIntegrityAuditor.class);
     private static final String UNREADABLE_ROW_LOG = "Order row {} could not be read: {}";
+    private static final int VALIDITY_TIMEOUT_SECONDS = 2;
 
     private final ConnectionSource connections;
     private final OrderAuditLookup lookup;
@@ -44,30 +45,33 @@ public final class OrderIntegrityAuditor implements OrderIntegrity {
         List<OrderVerdict> verdicts = new ArrayList<>();
         try (Connection connection = connections.open()) {
             for (long orderId : lookup.findOrderIds(connection)) {
-                verdictFor(connection, orderId).ifPresent(verdicts::add);
+                verdicts.add(verdictFor(connection, orderId));
             }
         }
 
         return verdicts;
     }
 
-    private Optional<OrderVerdict> verdictFor(Connection connection, long orderId) throws GeneralSecurityException {
-        Optional<OrderVerdict> verdict;
+    private OrderVerdict verdictFor(Connection connection, long orderId)
+            throws SQLException, GeneralSecurityException {
+        OrderVerdict verdict;
         try {
             verdict = inspect(lookup.findForAudit(connection, orderId), orderId);
         } catch (SQLException e) {
+            if (!connection.isValid(VALIDITY_TIMEOUT_SECONDS)) {
+                throw e;
+            }
             log.warn(UNREADABLE_ROW_LOG, orderId, e.getMessage());
-            verdict = Optional.of(OrderVerdict.unreadable(orderId));
+            verdict = OrderVerdict.unreadable(orderId);
         }
 
         return verdict;
     }
 
-    private Optional<OrderVerdict> inspect(Optional<AuditedOrder> audited, long orderId)
-            throws GeneralSecurityException {
-        Optional<OrderVerdict> verdict = Optional.empty();
+    private OrderVerdict inspect(Optional<AuditedOrder> audited, long orderId) throws GeneralSecurityException {
+        OrderVerdict verdict = OrderVerdict.vanished(orderId);
         if (audited.isPresent()) {
-            verdict = Optional.of(verdictOf(audited.get(), orderId));
+            verdict = verdictOf(audited.get(), orderId);
         }
 
         return verdict;

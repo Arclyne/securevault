@@ -7,25 +7,25 @@ import java.util.Optional;
 
 final class StoredDecision {
 
-    private final Optional<byte[]> authorizerKey;
-    private final byte[] signature;
-    private final Instant decidedAt;
+    private final StoredAuthorizer authorizer;
+    private final Optional<byte[]> signature;
+    private final Optional<Instant> decidedAt;
 
-    StoredDecision(Optional<byte[]> authorizerKey, byte[] signature, Instant decidedAt) {
-        this.authorizerKey = authorizerKey;
+    StoredDecision(StoredAuthorizer authorizer, Optional<byte[]> signature, Optional<Instant> decidedAt) {
+        this.authorizer = authorizer;
         this.signature = signature;
         this.decidedAt = decidedAt;
     }
 
-    Optional<byte[]> getAuthorizerKey() {
-        return authorizerKey;
+    StoredAuthorizer getAuthorizer() {
+        return authorizer;
     }
 
-    byte[] getSignature() {
+    Optional<byte[]> getSignature() {
         return signature;
     }
 
-    Instant getDecidedAt() {
+    Optional<Instant> getDecidedAt() {
         return decidedAt;
     }
 }

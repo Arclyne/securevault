@@ -27,6 +27,7 @@ import mx.uv.fei.securevault.core.domain.Description;
 import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.OrderStatus;
 import mx.uv.fei.securevault.core.domain.OrderTimestamp;
+import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.domain.SupportingDocuments;
 import mx.uv.fei.securevault.core.domain.TestDocuments;
 import mx.uv.fei.securevault.core.domain.Username;
@@ -103,14 +104,22 @@ public class OrderDecisionDatabaseTest {
         Optional<StoredDecision> decision = auditedAfter(true).getDecision();
 
         assertEquals(Optional.of(EXPECTED_DECIDED_AT.toInstant(ZoneOffset.UTC)),
-                decision.map(StoredDecision::getDecidedAt));
+                decision.flatMap(StoredDecision::getDecidedAt));
     }
 
     @Test
     public void findForAudit_DecidedOrder_ReadsAuthorizerKey() throws Exception {
         Optional<StoredDecision> decision = auditedAfter(true).getDecision();
 
-        assertTrue(decision.flatMap(StoredDecision::getAuthorizerKey).isPresent());
+        assertTrue(decision.flatMap(stored -> stored.getAuthorizer().getPublicKey()).isPresent());
+    }
+
+    @Test
+    public void findForAudit_DecidedOrder_ReadsAuthorizerRole() throws Exception {
+        Optional<StoredDecision> decision = auditedAfter(true).getDecision();
+
+        assertEquals(Optional.of(Role.AUTHORIZER.getDatabaseValue()),
+                decision.flatMap(stored -> stored.getAuthorizer().getRole()));
     }
 
     @Test

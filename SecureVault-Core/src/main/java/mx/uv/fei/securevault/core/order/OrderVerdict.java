@@ -28,6 +28,10 @@ public final class OrderVerdict {
         return new OrderVerdict(orderId, Optional.empty(), Optional.of(OrderTampering.UNREADABLE_ROW));
     }
 
+    public static OrderVerdict vanished(long orderId) {
+        return new OrderVerdict(orderId, Optional.empty(), Optional.of(OrderTampering.ORDER_VANISHED));
+    }
+
     public long getOrderId() {
         return orderId;
     }

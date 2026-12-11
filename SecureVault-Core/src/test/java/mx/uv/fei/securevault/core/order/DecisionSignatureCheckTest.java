@@ -12,6 +12,7 @@ import java.util.Optional;
 import mx.uv.fei.securevault.core.domain.Decision;
 import mx.uv.fei.securevault.core.domain.OrderStatus;
 import mx.uv.fei.securevault.core.domain.OrderTimestamp;
+import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.security.SignatureVerifier;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,8 @@ public class DecisionSignatureCheckTest {
     private static final Duration ONE_MILLISECOND = Duration.ofMillis(1);
     private static final byte[] NOT_A_KEY = {1, 2, 3};
     private static final byte[] SHORT_SIGNATURE = {1, 2, 3};
+    private static final String AUTHORIZER = "autorizador1";
+    private static final Instant ANCIENT_DECISION = Instant.parse("0999-01-01T00:00:00Z");
 
     private final DecisionSignatureCheck check = new DecisionSignatureCheck(new SignatureVerifier());
 
@@ -75,8 +78,8 @@ public class DecisionSignatureCheckTest {
     public void requireSigned_DecisionTimeChanged_ReportsInvalidSignature() throws Exception {
         OpenedOrder approved = withStatus(OrderStatus.APPROVED);
         StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
-        StoredDecision moved = new StoredDecision(signed.getAuthorizerKey(), signed.getSignature(),
-                DECIDED_AT.plus(ONE_MILLISECOND));
+        StoredDecision moved = new StoredDecision(signed.getAuthorizer(), signed.getSignature(),
+                Optional.of(DECIDED_AT.plus(ONE_MILLISECOND)));
 
         assertEquals(OrderTampering.AUTHORIZER_SIGNATURE_INVALID, tamperingOf(approved, Optional.of(moved)));
     }
@@ -84,7 +87,8 @@ public class DecisionSignatureCheckTest {
     @Test
     public void requireSigned_ShortSignature_ReportsInvalidSignature() throws Exception {
         OpenedOrder approved = withStatus(OrderStatus.APPROVED);
-        StoredDecision shortened = new StoredDecision(Optional.of(authorizerKey()), SHORT_SIGNATURE, DECIDED_AT);
+        StoredDecision shortened = new StoredDecision(authorizer(Optional.of(authorizerKey())),
+                Optional.of(SHORT_SIGNATURE), Optional.of(DECIDED_AT));
 
         assertEquals(OrderTampering.AUTHORIZER_SIGNATURE_INVALID, tamperingOf(approved, Optional.of(shortened)));
     }
@@ -93,7 +97,8 @@ public class DecisionSignatureCheckTest {
     public void requireSigned_MissingAuthorizerKey_ReportsKeyUnavailable() throws Exception {
         OpenedOrder approved = withStatus(OrderStatus.APPROVED);
         StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
-        StoredDecision keyless = new StoredDecision(Optional.empty(), signed.getSignature(), DECIDED_AT);
+        StoredDecision keyless = new StoredDecision(authorizer(Optional.empty()), signed.getSignature(),
+                signed.getDecidedAt());
 
         assertEquals(OrderTampering.AUTHORIZER_KEY_UNAVAILABLE, tamperingOf(approved, Optional.of(keyless)));
     }
@@ -102,9 +107,60 @@ public class DecisionSignatureCheckTest {
     public void requireSigned_UnreadableAuthorizerKey_ReportsKeyUnavailable() throws Exception {
         OpenedOrder approved = withStatus(OrderStatus.APPROVED);
         StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
-        StoredDecision broken = new StoredDecision(Optional.of(NOT_A_KEY), signed.getSignature(), DECIDED_AT);
+        StoredDecision broken = new StoredDecision(authorizer(Optional.of(NOT_A_KEY)), signed.getSignature(),
+                signed.getDecidedAt());
 
         assertEquals(OrderTampering.AUTHORIZER_KEY_UNAVAILABLE, tamperingOf(approved, Optional.of(broken)));
+    }
+
+    @Test
+    public void requireSigned_DeciderIsOperator_ReportsAuthorizerNotAllowed() throws Exception {
+        OpenedOrder approved = withStatus(OrderStatus.APPROVED);
+        StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
+        StoredDecision byOperator = new StoredDecision(new StoredAuthorizer(Optional.of(AUTHORIZER),
+                Optional.of(Role.OPERATOR.getDatabaseValue()), Optional.of(authorizerKey())), signed.getSignature(),
+                signed.getDecidedAt());
+
+        assertEquals(OrderTampering.AUTHORIZER_NOT_ALLOWED, tamperingOf(approved, Optional.of(byOperator)));
+    }
+
+    @Test
+    public void requireSigned_DeciderIsRequester_ReportsAuthorizerNotAllowed() throws Exception {
+        OpenedOrder approved = withStatus(OrderStatus.APPROVED);
+        StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
+        StoredDecision bySelf = new StoredDecision(new StoredAuthorizer(Optional.of(TestOrders.REQUESTER),
+                Optional.of(Role.AUTHORIZER.getDatabaseValue()), Optional.of(authorizerKey())),
+                signed.getSignature(), signed.getDecidedAt());
+
+        assertEquals(OrderTampering.AUTHORIZER_NOT_ALLOWED, tamperingOf(approved, Optional.of(bySelf)));
+    }
+
+    @Test
+    public void requireSigned_MissingDecisionTime_ReportsDecisionMissing() throws Exception {
+        OpenedOrder approved = withStatus(OrderStatus.APPROVED);
+        StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
+        StoredDecision undated = new StoredDecision(signed.getAuthorizer(), signed.getSignature(), Optional.empty());
+
+        assertEquals(OrderTampering.DECISION_MISSING, tamperingOf(approved, Optional.of(undated)));
+    }
+
+    @Test
+    public void requireSigned_MissingSignature_ReportsDecisionMissing() throws Exception {
+        OpenedOrder approved = withStatus(OrderStatus.APPROVED);
+        StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
+        StoredDecision unsigned = new StoredDecision(signed.getAuthorizer(), Optional.empty(), signed.getDecidedAt());
+
+        assertEquals(OrderTampering.DECISION_MISSING, tamperingOf(approved, Optional.of(unsigned)));
+    }
+
+    @Test
+    public void requireSigned_DecisionYearOutOfRange_ReportsInvalidValue() throws Exception {
+        OpenedOrder approved = withStatus(OrderStatus.APPROVED);
+        StoredDecision signed = decisionSigned(Decision.APPROVE, DECIDED_AT).get();
+        StoredDecision ancient = new StoredDecision(signed.getAuthorizer(), signed.getSignature(),
+                Optional.of(ANCIENT_DECISION));
+
+        assertEquals(OrderTampering.INVALID_VALUE, tamperingOf(approved, Optional.of(ancient)));
     }
 
     private OrderTampering tamperingOf(OpenedOrder order, Optional<StoredDecision> decision) {
@@ -122,7 +178,12 @@ public class DecisionSignatureCheckTest {
     private static Optional<StoredDecision> decisionSigned(Decision decision, Instant decidedAt) throws Exception {
         byte[] signature = TestDeciders.signatureOf(decision, OrderTimestamp.at(decidedAt).getValue());
 
-        return Optional.of(new StoredDecision(Optional.of(authorizerKey()), signature, decidedAt));
+        return Optional.of(new StoredDecision(authorizer(Optional.of(authorizerKey())), Optional.of(signature),
+                Optional.of(decidedAt)));
+    }
+
+    private static StoredAuthorizer authorizer(Optional<byte[]> key) {
+        return new StoredAuthorizer(Optional.of(AUTHORIZER), Optional.of(Role.AUTHORIZER.getDatabaseValue()), key);
     }
 
     private static byte[] authorizerKey() throws Exception {

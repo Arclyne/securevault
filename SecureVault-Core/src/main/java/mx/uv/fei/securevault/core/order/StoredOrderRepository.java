@@ -22,17 +22,17 @@ final class StoredOrderRepository implements OrderLookup, OrderAuditLookup {
             "SELECT o.folio, u.usuario, o.monto_cifrado, o.fecha_creacion FROM ordenes o "
                     + "JOIN usuarios u ON u.id = o.solicitante_id WHERE o.estado = ? "
                     + "ORDER BY o.fecha_creacion, o.id LIMIT ?";
-    private static final String SQL_FIND_ORDER =
+    private static final String ORDER_COLUMNS =
             "SELECT o.id, o.folio, u.usuario, u.llave_publica, o.monto_cifrado, o.beneficiario_cifrado, "
-                    + "o.descripcion_cifrada, o.firma_solicitante, o.fecha_creacion, o.estado FROM ordenes o "
-                    + "JOIN usuarios u ON u.id = o.solicitante_id WHERE o.folio = ?";
+                    + "o.descripcion_cifrada, o.firma_solicitante, o.fecha_creacion, o.estado";
+    private static final String SQL_FIND_ORDER = ORDER_COLUMNS
+            + " FROM ordenes o JOIN usuarios u ON u.id = o.solicitante_id WHERE o.folio = ?";
     private static final String SQL_FIND_ORDER_IDS = "SELECT id FROM ordenes ORDER BY id";
-    private static final String SQL_FIND_ORDER_FOR_AUDIT =
-            "SELECT o.id, o.folio, u.usuario, u.llave_publica, o.monto_cifrado, o.beneficiario_cifrado, "
-                    + "o.descripcion_cifrada, o.firma_solicitante, o.fecha_creacion, o.estado, "
-                    + "a.llave_publica AS llave_autorizador, o.firma_autorizador, o.fecha_decision FROM ordenes o "
-                    + "JOIN usuarios u ON u.id = o.solicitante_id LEFT JOIN usuarios a ON a.id = o.autorizador_id "
-                    + "WHERE o.id = ?";
+    private static final String SQL_FIND_ORDER_FOR_AUDIT = ORDER_COLUMNS
+            + ", o.autorizador_id, a.usuario AS autorizador, ra.nombre AS rol_autorizador, "
+            + "a.llave_publica AS llave_autorizador, o.firma_autorizador, o.fecha_decision FROM ordenes o "
+            + "LEFT JOIN usuarios u ON u.id = o.solicitante_id LEFT JOIN usuarios a ON a.id = o.autorizador_id "
+            + "LEFT JOIN roles ra ON ra.id = a.rol_id WHERE o.id = ?";
     private static final String SQL_FIND_DOCUMENTS =
             "SELECT indice, nombre_cifrado, hash, contenido_cifrado FROM orden_documentos "
                     + "WHERE orden_id = ? ORDER BY indice";
@@ -55,6 +55,9 @@ final class StoredOrderRepository implements OrderLookup, OrderAuditLookup {
     private static final String HASH_COLUMN = "hash";
     private static final String CONTENT_COLUMN = "contenido_cifrado";
     private static final String AUTHORIZER_KEY_COLUMN = "llave_autorizador";
+    private static final String AUTHORIZER_ID_COLUMN = "autorizador_id";
+    private static final String AUTHORIZER_COLUMN = "autorizador";
+    private static final String AUTHORIZER_ROLE_COLUMN = "rol_autorizador";
     private static final String AUTHORIZER_SIGNATURE_COLUMN = "firma_autorizador";
     private static final String DECIDED_AT_COLUMN = "fecha_decision";
 
@@ -118,12 +121,16 @@ final class StoredOrderRepository implements OrderLookup, OrderAuditLookup {
     }
 
     private static Optional<StoredDecision> readDecision(ResultSet row) throws SQLException {
-        LocalDateTime decidedAt = row.getObject(DECIDED_AT_COLUMN, LocalDateTime.class);
-        byte[] signature = row.getBytes(AUTHORIZER_SIGNATURE_COLUMN);
+        Optional<Long> authorizerId = Optional.ofNullable(row.getObject(AUTHORIZER_ID_COLUMN, Long.class));
+        Optional<byte[]> signature = Optional.ofNullable(row.getBytes(AUTHORIZER_SIGNATURE_COLUMN));
+        Optional<Instant> decidedAt = Optional.ofNullable(row.getObject(DECIDED_AT_COLUMN, LocalDateTime.class))
+                .map(value -> value.toInstant(ZoneOffset.UTC));
         Optional<StoredDecision> decision = Optional.empty();
-        if (decidedAt != null && signature != null) {
-            decision = Optional.of(new StoredDecision(Optional.ofNullable(row.getBytes(AUTHORIZER_KEY_COLUMN)),
-                    signature, decidedAt.toInstant(ZoneOffset.UTC)));
+        if (authorizerId.isPresent() || signature.isPresent() || decidedAt.isPresent()) {
+            decision = Optional.of(new StoredDecision(new StoredAuthorizer(
+                    Optional.ofNullable(row.getString(AUTHORIZER_COLUMN)),
+                    Optional.ofNullable(row.getString(AUTHORIZER_ROLE_COLUMN)),
+                    Optional.ofNullable(row.getBytes(AUTHORIZER_KEY_COLUMN))), signature, decidedAt));
         }
 
         return decision;

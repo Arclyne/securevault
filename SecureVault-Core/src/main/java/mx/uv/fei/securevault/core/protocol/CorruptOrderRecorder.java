@@ -25,26 +25,29 @@ public final class CorruptOrderRecorder {
     }
 
     int recordCorrupt(String sourceIp, SessionClaims session, List<OrderVerdict> verdicts) {
-        int corrupt = 0;
+        int recorded = 0;
         for (OrderVerdict verdict : verdicts) {
-            if (!verdict.isCorrect()) {
-                record(sourceIp, new TamperingReport(session.getUsername(), labelOf(verdict),
-                        verdict.getTampering().get()));
-                corrupt++;
+            if (!verdict.isCorrect() && record(sourceIp, new TamperingReport(session.getUsername(),
+                    labelOf(verdict), verdict.getTampering().get()))) {
+                recorded++;
             }
         }
 
-        return corrupt;
+        return recorded;
     }
 
-    private void record(String sourceIp, TamperingReport report) {
+    private boolean record(String sourceIp, TamperingReport report) {
         String traceId = traceIds.next();
         log.warn(CORRUPT_LOG, traceId, report.getFolio(), report.getTampering());
+        boolean recorded = true;
         try {
             auditTrail.orderTampered(sourceIp, report, traceId);
         } catch (AuditFailureException e) {
             log.error(NOT_RECORDED_LOG, traceId, report.getFolio(), e);
+            recorded = false;
         }
+
+        return recorded;
     }
 
     private static String labelOf(OrderVerdict verdict) {

@@ -20,6 +20,7 @@ public final class VerifyIntegrityHandler implements ActionHandler {
     public static final String RECORDED_FIELD = "recorded";
     public static final String ORDERS_FIELD = "orders";
     public static final String CORRUPT_ORDERS_FIELD = "corruptOrders";
+    public static final String RECORDED_ORDERS_FIELD = "recordedOrders";
     private static final String MISSING_SESSION_MESSAGE = "Integrity check reached the handler without a session";
     private static final String CHECK_FAILED_MESSAGE = "Audit log integrity could not be checked";
     private static final String ORDERS_FAILED_MESSAGE = "Orders could not be checked";
@@ -40,11 +41,12 @@ public final class VerifyIntegrityHandler implements ActionHandler {
                 () -> new RequestRejectedException(ErrorCategory.INTERNAL, MISSING_SESSION_MESSAGE));
         ChainReport chain = verifyChain(session, context.getSourceIp());
         List<OrderVerdict> verdicts = verifyOrders();
-        int corrupt = recorder.recordCorrupt(context.getSourceIp(), session, verdicts);
+        int recorded = recorder.recordCorrupt(context.getSourceIp(), session, verdicts);
         JsonObject payload = new JsonObject();
         payload.add(CHAIN_FIELD, toJson(chain));
         payload.add(ORDERS_FIELD, OrderVerdictJson.toJson(verdicts));
-        payload.addProperty(CORRUPT_ORDERS_FIELD, corrupt);
+        payload.addProperty(CORRUPT_ORDERS_FIELD, verdicts.stream().filter(verdict -> !verdict.isCorrect()).count());
+        payload.addProperty(RECORDED_ORDERS_FIELD, recorded);
 
         return payload;
     }

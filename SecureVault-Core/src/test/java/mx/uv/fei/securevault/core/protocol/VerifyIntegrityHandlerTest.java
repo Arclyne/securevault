@@ -30,6 +30,7 @@ public class VerifyIntegrityHandlerTest {
     private static final long SECOND_ORDER_ID = 2L;
     private static final String SECOND_FOLIO = "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
     private static final int ONE_CORRUPT = 1;
+    private static final int NONE_RECORDED = 0;
     private static final int FIRST = 0;
 
     private FixedIntegrityChecker checker;
@@ -186,6 +187,26 @@ public class VerifyIntegrityHandlerTest {
         JsonObject payload = unaudited.handle(new JsonObject(), context);
 
         assertEquals(ONE_CORRUPT, payload.get(VerifyIntegrityHandler.CORRUPT_ORDERS_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_CorruptOrderThatCannotBeRecorded_ReportsNoneRecorded() throws Exception {
+        orders.add(OrderVerdict.corrupt(FIRST_ORDER_ID, TestOrders.FOLIO, OrderTampering.DOCUMENT_HASH_MISMATCH));
+        VerifyIntegrityHandler unaudited = new VerifyIntegrityHandler(checker, orders,
+                new CorruptOrderRecorder(new FailingAuditTrail(), new TraceIdGenerator()));
+
+        JsonObject payload = unaudited.handle(new JsonObject(), context);
+
+        assertEquals(NONE_RECORDED, payload.get(VerifyIntegrityHandler.RECORDED_ORDERS_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_CorruptOrder_ReportsItRecorded() throws Exception {
+        orders.add(OrderVerdict.corrupt(FIRST_ORDER_ID, TestOrders.FOLIO, OrderTampering.DOCUMENT_HASH_MISMATCH));
+
+        JsonObject payload = handler().handle(new JsonObject(), context);
+
+        assertEquals(ONE_CORRUPT, payload.get(VerifyIntegrityHandler.RECORDED_ORDERS_FIELD).getAsInt());
     }
 
     @Test

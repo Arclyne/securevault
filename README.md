@@ -314,10 +314,10 @@ Límites conocidos:
 En la misma respuesta, después de la cadena, el Core revisa cada fila de `ordenes` (de la más vieja a la más nueva) y no corrige nada:
 
 1. Descifra monto, beneficiario, descripción y documentos con su AAD; revisa el SHA-256 de cada documento, la secuencia 1..3 y la firma del solicitante (la misma revisión de `GET_ORDER`).
-2. Si la orden está `APROBADA` o `RECHAZADA`, verifica `firma_autorizador` con la llave pública del autorizador sobre el texto de `DECIDE_ORDER`, usando el estado y `fecha_decision` guardados. Una orden `PENDIENTE` no debe tener datos de dictamen.
+2. Si la orden está `APROBADA` o `RECHAZADA`, revisa que quien decidió tenga rol AUTORIZADOR y no sea el solicitante, y verifica `firma_autorizador` con su llave pública sobre el texto de `DECIDE_ORDER`, usando el estado y `fecha_decision` guardados. Una orden `PENDIENTE` no debe tener ningún dato de dictamen.
 
 ```json
-{"orders":[{"id":7,"folio":"3f2b8c1e-...","verdict":"CORRUPTA","reason":"AUTHORIZER_SIGNATURE_INVALID"}],"corruptOrders":1}
+{"orders":[{"id":7,"folio":"3f2b8c1e-...","verdict":"CORRUPTA","reason":"AUTHORIZER_SIGNATURE_INVALID"}],"corruptOrders":1,"recordedOrders":1}
 ```
 
 | `reason` | Qué se encontró |
@@ -327,14 +327,19 @@ En la misma respuesta, después de la cadena, el Core revisa cada fila de `orden
 | `DOCUMENT_SEQUENCE` | Faltan documentos o los índices están salteados |
 | `DOCUMENT_HASH_MISMATCH` | El SHA-256 guardado no coincide con el documento |
 | `REQUESTER_KEY_UNAVAILABLE` / `INVALID_SIGNATURE` | Falta la llave del solicitante o su firma no se verifica |
-| `DECISION_MISSING` | Orden decidida sin firma o fecha de dictamen, o pendiente con datos de dictamen |
+| `DECISION_MISSING` | Orden decidida sin autorizador, firma o fecha de dictamen, o pendiente con alguno de esos datos |
+| `AUTHORIZER_NOT_ALLOWED` | Quien decidió no tiene rol AUTORIZADOR o es el mismo solicitante |
 | `AUTHORIZER_KEY_UNAVAILABLE` / `AUTHORIZER_SIGNATURE_INVALID` | Falta la llave del autorizador o su firma no coincide con el estado, la fecha o los datos de la orden |
 | `UNREADABLE_ROW` | La fila no se pudo leer (por ejemplo, una fecha inválida); `folio` viene `null` |
+| `ORDER_VANISHED` | La orden estaba en la lista y desapareció antes de leerla (el Core no tiene permiso de borrar órdenes) |
 
-Cada orden `CORRUPTA` deja `ORDEN_ALTERADA` en la bitácora (con `id=N` en lugar del folio si la fila no se pudo leer). Si esa entrada no se puede escribir, se anota en el log del Core y la respuesta se entrega igual.
+Cada orden `CORRUPTA` deja `ORDEN_ALTERADA` en la bitácora (con `id=N` en lugar del folio si la fila no se pudo leer). Si esa entrada no se puede escribir, se anota en el log del Core y la respuesta se entrega igual; `recordedOrders` dice cuántas sí se registraron. Si se pierde la conexión a la base a mitad de la revisión, la respuesta es 500 y no se registra nada.
 
 Límites conocidos de esta parte:
 
 - Una orden borrada por completo no se detecta, porque no queda nada que revisar. Un borrado sí deja huella si la orden ya aparecía en la bitácora (`ORDEN_CREADA` con su folio).
 - Se hace una consulta por orden; está bien para el tamaño de la demo.
-- Un error de conexión a mitad de la revisión marcaría las órdenes restantes como `UNREADABLE_ROW`.
+- Regresar una orden decidida a `PENDIENTE` borrando los tres datos del dictamen no se detecta aquí. Para eso habría que cruzar las órdenes con las entradas `ORDEN_CREADA`, `ORDEN_APROBADA` y `ORDEN_DENEGADA` de la bitácora.
+- `fecha_creacion` no va firmada ni en el AAD, así que un cambio de esa fecha no se detecta.
+- Las llaves públicas están en la misma base. Quien tenga permiso de cambiar `usuarios.llave_publica` (el usuario de la aplicación no lo tiene) podría poner su propia llave y falsificar firmas.
+- Cada verificación vuelve a registrar `ORDEN_ALTERADA` por cada orden corrupta.
