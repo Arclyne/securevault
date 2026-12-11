@@ -47,7 +47,7 @@ public class LoginHandlerTest {
         JsonObject payload = handler.handle(request(InMemoryCredentialStore.ACTIVE_USER,
                 InMemoryCredentialStore.PASSWORD), CONTEXT);
 
-        assertEquals(Role.OPERATOR.name(), payload.get(LoginHandler.ROLE_FIELD).getAsString());
+        assertEquals(Role.OPERATOR.getDatabaseValue(), payload.get(LoginHandler.ROLE_FIELD).getAsString());
     }
 
     @Test

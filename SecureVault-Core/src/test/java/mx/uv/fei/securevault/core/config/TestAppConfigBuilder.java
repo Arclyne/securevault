@@ -5,6 +5,7 @@ import java.nio.file.Path;
 
 import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import mx.uv.fei.securevault.core.security.Secret;
+import mx.uv.fei.securevault.core.security.TestSecretKeys;
 
 
 public final class TestAppConfigBuilder {
@@ -81,6 +82,7 @@ public final class TestAppConfigBuilder {
         return new AppConfig(HOST, EPHEMERAL_PORT, keystorePath, new Secret(keystorePassword.toCharArray()),
                 threadCount, lineLimits, maxLargeRequests, requestTimeoutMillis, connectionLifetimeMillis, databaseUrl,
                 DATABASE_USER, new Secret(DATABASE_PASSWORD.toCharArray()), TestProxySigner.keyId(),
-                TestProxySigner.key(), MAX_CLOCK_SKEW_SECONDS, TestProxySigner.key(), AUDIT_ANCHOR_FILE);
+                TestProxySigner.key(), MAX_CLOCK_SKEW_SECONDS, TestProxySigner.key(), AUDIT_ANCHOR_FILE,
+                TestSecretKeys.dataKey(), TestSecretKeys.tokenKey());
     }
 }

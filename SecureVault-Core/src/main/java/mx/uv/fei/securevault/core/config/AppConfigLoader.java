@@ -6,15 +6,23 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
+import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 
 import mx.uv.fei.securevault.core.domain.AccessKeyId;
+import mx.uv.fei.securevault.core.security.FieldCipher;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.Secret;
 
@@ -25,6 +33,8 @@ public final class AppConfigLoader {
     public static final String KEYSTORE_PASSWORD_VARIABLE = "SV_KEYSTORE_PASSWORD";
     public static final String PROXY_KEY_VARIABLE = "SV_PROXY_PSK";
     public static final String SECURITY_LOG_KEY_VARIABLE = "SV_LOG_KEY";
+    public static final String DATA_KEY_VARIABLE = "SV_DATA_KEY";
+    public static final String TOKEN_KEY_VARIABLE = "SV_TOKEN_KEY";
     public static final String SECURITY_LOG_ANCHOR_KEY = "security.log.anchor.file";
     public static final String DEFAULT_SECURITY_LOG_ANCHOR = "security-log.anchor";
     public static final String PROXY_ACCESS_KEY_ID_KEY = "proxy.access.key.id";
@@ -66,6 +76,11 @@ public final class AppConfigLoader {
     private static final String WRONG_PREFIX_MESSAGE = " must start with ";
     private static final String INVALID_VALUE_MESSAGE = " is not valid";
     private static final String TOO_SHORT_MESSAGE = " must have at least ";
+    private static final String WRONG_LENGTH_MESSAGE = " must have exactly ";
+    private static final String SAME_KEY_MESSAGE = " must not hold the same key as ";
+    private static final String WEAK_CRYPTO_POLICY_MESSAGE = "This JDK must allow AES keys of ";
+    private static final String CRYPTO_POLICY_SUFFIX = " bits; use JDK 8u161 or later";
+    private static final String AES_UNAVAILABLE_MESSAGE = "AES is not available in this JDK";
     private static final String BYTES_SUFFIX = " bytes";
     private static final String NOT_BASE64_MESSAGE = " is not valid Base64";
     private static final String MISSING_VARIABLE_MESSAGE = "Missing environment variable: ";
@@ -93,15 +108,21 @@ public final class AppConfigLoader {
         Secret keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
         Secret databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
         AccessKeyId proxyAccessKeyId = readAccessKeyId(properties);
-        SecretKey proxyKey = readHmacKey(environment, PROXY_KEY_VARIABLE);
-        SecretKey securityLogKey = readHmacKey(environment, SECURITY_LOG_KEY_VARIABLE);
+        Map<String, SecretKey> keysByVariable = readKeys(environment);
         String securityLogAnchorPath = readOptional(properties, SECURITY_LOG_ANCHOR_KEY, DEFAULT_SECURITY_LOG_ANCHOR);
         int proxyMaxClockSkewSeconds = readClockSkew(properties);
 
         return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, lineLimits,
                 maxLargeRequests, requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser,
-                databasePassword, proxyAccessKeyId, proxyKey, proxyMaxClockSkewSeconds, securityLogKey,
-                securityLogAnchorPath);
+                databasePassword, proxyAccessKeyId, keysByVariable.get(PROXY_KEY_VARIABLE), proxyMaxClockSkewSeconds,
+                keysByVariable.get(SECURITY_LOG_KEY_VARIABLE), securityLogAnchorPath,
+                keysByVariable.get(DATA_KEY_VARIABLE), keysByVariable.get(TOKEN_KEY_VARIABLE));
+    }
+
+    static void requireAesKeySupport(int maxAllowedKeyBits) throws ConfigException {
+        if (maxAllowedKeyBits < FieldCipher.KEY_BITS) {
+            throw new ConfigException(WEAK_CRYPTO_POLICY_MESSAGE + FieldCipher.KEY_BITS + CRYPTO_POLICY_SUFFIX);
+        }
     }
 
     private static Properties readProperties(Path path) throws ConfigException {
@@ -230,23 +251,80 @@ public final class AppConfigLoader {
         return accessKeyId;
     }
 
+    private static Map<String, SecretKey> readKeys(Function<String, String> environment) throws ConfigException {
+        Map<String, SecretKey> keysByVariable = new LinkedHashMap<>();
+        keysByVariable.put(PROXY_KEY_VARIABLE, readHmacKey(environment, PROXY_KEY_VARIABLE));
+        keysByVariable.put(SECURITY_LOG_KEY_VARIABLE, readHmacKey(environment, SECURITY_LOG_KEY_VARIABLE));
+        keysByVariable.put(TOKEN_KEY_VARIABLE, readHmacKey(environment, TOKEN_KEY_VARIABLE));
+        keysByVariable.put(DATA_KEY_VARIABLE, readAesKey(environment, DATA_KEY_VARIABLE));
+        requireDistinctKeys(keysByVariable);
+
+        return keysByVariable;
+    }
+
     private static SecretKey readHmacKey(Function<String, String> environment, String variable)
             throws ConfigException {
         byte[] keyBytes = decodeKey(readEnvironment(environment, variable), variable);
-        SecretKey hmacKey;
-        try {
-            requireMinimumKeyLength(keyBytes, variable);
-            hmacKey = new SecretKeySpec(keyBytes, MessageAuthenticator.ALGORITHM);
-        } finally {
-            Secret.wipe(keyBytes);
-        }
+        requireKeyLength(keyBytes, keyBytes.length >= MINIMUM_HMAC_KEY_BYTES,
+                variable + TOO_SHORT_MESSAGE + MINIMUM_HMAC_KEY_BYTES + BYTES_SUFFIX);
 
-        return hmacKey;
+        return toSecretKey(keyBytes, MessageAuthenticator.ALGORITHM);
     }
 
-    private static void requireMinimumKeyLength(byte[] keyBytes, String variable) throws ConfigException {
-        if (keyBytes.length < MINIMUM_HMAC_KEY_BYTES) {
-            throw new ConfigException(variable + TOO_SHORT_MESSAGE + MINIMUM_HMAC_KEY_BYTES + BYTES_SUFFIX);
+    private static SecretKey readAesKey(Function<String, String> environment, String variable)
+            throws ConfigException {
+        requireAesKeySupport(readMaxAllowedAesKeyBits());
+        byte[] keyBytes = decodeKey(readEnvironment(environment, variable), variable);
+        requireKeyLength(keyBytes, keyBytes.length == FieldCipher.KEY_BYTES,
+                variable + WRONG_LENGTH_MESSAGE + FieldCipher.KEY_BYTES + BYTES_SUFFIX);
+
+        return toSecretKey(keyBytes, FieldCipher.ALGORITHM);
+    }
+
+    private static int readMaxAllowedAesKeyBits() throws ConfigException {
+        int maxAllowedKeyBits;
+        try {
+            maxAllowedKeyBits = Cipher.getMaxAllowedKeyLength(FieldCipher.ALGORITHM);
+        } catch (NoSuchAlgorithmException e) {
+            throw new ConfigException(AES_UNAVAILABLE_MESSAGE, e);
+        }
+
+        return maxAllowedKeyBits;
+    }
+
+    private static void requireKeyLength(byte[] keyBytes, boolean hasValidLength, String failureMessage)
+            throws ConfigException {
+        if (!hasValidLength) {
+            Secret.wipe(keyBytes);
+            throw new ConfigException(failureMessage);
+        }
+    }
+
+    private static SecretKey toSecretKey(byte[] keyBytes, String algorithm) {
+        SecretKey key = new SecretKeySpec(keyBytes, algorithm);
+        Secret.wipe(keyBytes);
+
+        return key;
+    }
+
+    private static void requireDistinctKeys(Map<String, SecretKey> keysByVariable) throws ConfigException {
+        List<Map.Entry<String, SecretKey>> entries = new ArrayList<>(keysByVariable.entrySet());
+        for (int first = 0; first < entries.size(); first++) {
+            for (int second = first + 1; second < entries.size(); second++) {
+                requireDifferentKeys(entries.get(first), entries.get(second));
+            }
+        }
+    }
+
+    private static void requireDifferentKeys(Map.Entry<String, SecretKey> first, Map.Entry<String, SecretKey> second)
+            throws ConfigException {
+        byte[] firstBytes = first.getValue().getEncoded();
+        byte[] secondBytes = second.getValue().getEncoded();
+        boolean isSameKey = MessageDigest.isEqual(firstBytes, secondBytes);
+        Secret.wipe(firstBytes);
+        Secret.wipe(secondBytes);
+        if (isSameKey) {
+            throw new ConfigException(first.getKey() + SAME_KEY_MESSAGE + second.getKey());
         }
     }
 

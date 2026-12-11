@@ -12,7 +12,7 @@ import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
-import mx.uv.fei.securevault.core.protocol.TestProxySigner;
+import mx.uv.fei.securevault.core.config.TestEnvironment;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,6 @@ public class DatabaseConnectionFactoryTest {
     private static final String EXPECTED_ROLE_COUNT = "3";
     private static final String TLS_PREFIX = "TLS";
     private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
-    private static final String UNUSED_KEYSTORE_PASSWORD = "not-used-in-database-tests";
 
     private static AppConfig config;
 
@@ -36,7 +35,7 @@ public class DatabaseConnectionFactoryTest {
     public static void loadConfig() throws Exception {
         String password = System.getenv(AppConfigLoader.DB_PASSWORD_VARIABLE);
         assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
-        config = AppConfigLoader.load(CONFIG_FILE, DatabaseConnectionFactoryTest::readTestEnvironment);
+        config = AppConfigLoader.load(CONFIG_FILE, TestEnvironment::readWithTestDefaults);
     }
 
     @AfterAll
@@ -62,23 +61,6 @@ public class DatabaseConnectionFactoryTest {
         String tlsVersion = querySingleValue(connectionFactory, SQL_SELECT_TLS_VERSION, STATUS_VALUE_COLUMN);
 
         assertTrue(String.valueOf(tlsVersion).startsWith(TLS_PREFIX));
-    }
-
-    private static String readTestEnvironment(String variable) {
-        String value = System.getenv(variable);
-        if (value == null && AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
-            value = UNUSED_KEYSTORE_PASSWORD;
-        }
-        if (value == null && isHmacKeyVariable(variable)) {
-            value = TestProxySigner.ENCODED_KEY;
-        }
-
-        return value;
-    }
-
-    private static boolean isHmacKeyVariable(String variable) {
-        return AppConfigLoader.PROXY_KEY_VARIABLE.equals(variable)
-                || AppConfigLoader.SECURITY_LOG_KEY_VARIABLE.equals(variable);
     }
 
     private String querySingleValue(DatabaseConnectionFactory connectionFactory, String sql, int column) throws SQLException {

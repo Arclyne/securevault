@@ -18,13 +18,13 @@ import java.util.stream.Collectors;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
+import mx.uv.fei.securevault.core.config.TestEnvironment;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
 import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
-import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,7 +36,6 @@ public class AuditChainDatabaseTest {
     private static final String CONFIG_FILE = "config.properties";
     private static final String ANCHOR_FILE = "security-log.anchor";
     private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD o SV_LOG_KEY: se omite la prueba con MySQL";
-    private static final String UNUSED_KEYSTORE_PASSWORD = "not-used-in-database-tests";
     private static final String NON_UTC_ZONE = "America/Mexico_City";
     private static final String UTC_ZONE = "UTC";
     private static final String TRACE_ID = "0A1B2C3D";
@@ -64,7 +63,7 @@ public class AuditChainDatabaseTest {
     public void connect() throws Exception {
         assumeTrue(hasVariable(AppConfigLoader.DB_PASSWORD_VARIABLE)
                 && hasVariable(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE), SKIP_MESSAGE);
-        config = AppConfigLoader.load(CONFIG_FILE, AuditChainDatabaseTest::readTestEnvironment);
+        config = AppConfigLoader.load(CONFIG_FILE, TestEnvironment::readWithTestDefaults);
         repository = new AuditLogRepository(new DatabaseConnectionFactory(config));
         AuditEntryHasher hasher = new AuditEntryHasher(config.getSecurityLogKey());
         anchor = new AuditAnchor(folder.resolve(ANCHOR_FILE));
@@ -281,17 +280,5 @@ public class AuditChainDatabaseTest {
         String value = System.getenv(variable);
 
         return value != null && !value.isEmpty();
-    }
-
-    private static String readTestEnvironment(String variable) {
-        String value = System.getenv(variable);
-        if (value == null && AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
-            value = UNUSED_KEYSTORE_PASSWORD;
-        }
-        if (value == null && AppConfigLoader.PROXY_KEY_VARIABLE.equals(variable)) {
-            value = TestProxySigner.ENCODED_KEY;
-        }
-
-        return value;
     }
 }

@@ -16,11 +16,11 @@ import java.util.TimeZone;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
+import mx.uv.fei.securevault.core.config.TestEnvironment;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.domain.Password;
 import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.domain.Username;
-import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import mx.uv.fei.securevault.core.security.PasswordCheck;
 import mx.uv.fei.securevault.core.security.PasswordHasher;
 import mx.uv.fei.securevault.core.security.StoredPassword;
@@ -34,7 +34,6 @@ public class UserRepositoryDatabaseTest {
 
     private static final String CONFIG_FILE = "config.properties";
     private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
-    private static final String UNUSED_KEYSTORE_PASSWORD = "not-used-in-database-tests";
     private static final String LOCKED_USERNAME = "operador2";
     private static final String UNKNOWN_USERNAME = "nadie.registrado";
     private static final String SQL_LOCK_AT_FIXED_UTC_TIME =
@@ -65,7 +64,7 @@ public class UserRepositoryDatabaseTest {
     public void connect() throws Exception {
         String password = System.getenv(AppConfigLoader.DB_PASSWORD_VARIABLE);
         assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
-        config = AppConfigLoader.load(CONFIG_FILE, UserRepositoryDatabaseTest::readTestEnvironment);
+        config = AppConfigLoader.load(CONFIG_FILE, TestEnvironment::readWithTestDefaults);
         connectionFactory = new DatabaseConnectionFactory(config);
         repository = new UserRepository(connectionFactory);
     }
@@ -240,22 +239,5 @@ public class UserRepositoryDatabaseTest {
             statement.setString(USERNAME_PARAMETER, LOCKED_USERNAME);
             statement.executeUpdate();
         }
-    }
-
-    private static String readTestEnvironment(String variable) {
-        String value = System.getenv(variable);
-        if (value == null && AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
-            value = UNUSED_KEYSTORE_PASSWORD;
-        }
-        if (value == null && isHmacKeyVariable(variable)) {
-            value = TestProxySigner.ENCODED_KEY;
-        }
-
-        return value;
-    }
-
-    private static boolean isHmacKeyVariable(String variable) {
-        return AppConfigLoader.PROXY_KEY_VARIABLE.equals(variable)
-                || AppConfigLoader.SECURITY_LOG_KEY_VARIABLE.equals(variable);
     }
 }

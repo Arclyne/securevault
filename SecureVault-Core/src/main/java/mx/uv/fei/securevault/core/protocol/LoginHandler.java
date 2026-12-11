@@ -126,7 +126,7 @@ public final class LoginHandler implements ActionHandler {
     private JsonObject payloadFor(AccountSummary account) {
         JsonObject payload = new JsonObject();
         payload.addProperty(USERNAME_FIELD, account.getUsername().getValue());
-        payload.addProperty(ROLE_FIELD, account.getRole().name());
+        payload.addProperty(ROLE_FIELD, account.getRole().getDatabaseValue());
 
         return payload;
     }
