@@ -9,7 +9,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
@@ -20,14 +21,23 @@ public class AppConfigTest {
 
     private static final String CONFIG_FILE_NAME = "config.properties";
     private static final String MISSING_FILE_NAME = "missing.properties";
-    private static final int VALID_PORT = 9443;
+    private static final String VALID_HOST = "192.168.1.20";
+    private static final String VALID_PORT = "9443";
+    private static final String VALID_KEYSTORE = "core.p12";
+    private static final String VALID_THREADS = "8";
+    private static final String VALID_MAX_LINE_BYTES = "4096";
+    private static final String VALID_READ_TIMEOUT = "10";
+    private static final int EXPECTED_READ_TIMEOUT_MILLIS = 10000;
+    private static final int DEFAULT_READ_TIMEOUT_MILLIS = 30000;
     private static final String VALID_URL = "jdbc:mysql://127.0.0.1:3306/securevault?sslMode=REQUIRED";
     private static final String NON_MYSQL_URL = "jdbc:postgresql://127.0.0.1/securevault";
     private static final String VALID_USER = "securevault_app";
-    private static final String VALID_PASSWORD = "secret";
+    private static final String DATABASE_PASSWORD = "secret";
+    private static final String KEYSTORE_PASSWORD = "keystore-secret";
     private static final String EMPTY_VALUE = "";
-    private static final String NON_NUMERIC_PORT = "abc";
-    private static final int OUT_OF_RANGE_PORT = 70000;
+    private static final String NON_NUMERIC_VALUE = "abc";
+    private static final String OUT_OF_RANGE_PORT = "70000";
+    private static final String ZERO = "0";
     private static final String LINE_SEPARATOR = "\n";
     private static final String KEY_VALUE_SEPARATOR = "=";
 
@@ -35,131 +45,239 @@ public class AppConfigTest {
     Path folder;
 
     @Test
-    public void load_ValidFileAndPassword_ReadsServerPort() throws Exception {
-        Path configFile = writeConfig(validProperties());
+    public void load_ValidFile_ReadsServerHost() throws Exception {
+        AppConfig config = loadValid(validProperties());
 
-        AppConfig config = AppConfig.load(configFile.toString(), environmentWith(VALID_PASSWORD));
-
-        assertEquals(VALID_PORT, config.getServerPort());
+        assertEquals(VALID_HOST, config.getServerSettings().getNetwork().getHost());
     }
 
     @Test
-    public void load_ValidFileAndPassword_ReadsDatabaseUrl() throws Exception {
-        Path configFile = writeConfig(validProperties());
+    public void load_MissingHost_UsesLoopbackHost() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfig.SERVER_HOST_KEY);
 
-        AppConfig config = AppConfig.load(configFile.toString(), environmentWith(VALID_PASSWORD));
+        AppConfig config = loadValid(properties);
+
+        assertEquals(AppConfig.DEFAULT_HOST, config.getServerSettings().getNetwork().getHost());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsServerPort() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(Integer.parseInt(VALID_PORT), config.getServerSettings().getNetwork().getPort());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsKeystorePath() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(VALID_KEYSTORE, config.getServerSettings().getKeystore().getPath());
+    }
+
+    @Test
+    public void load_ValidEnvironment_ReadsKeystorePassword() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertArrayEquals(KEYSTORE_PASSWORD.toCharArray(), config.getServerSettings().getKeystore().copyPassword());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsThreadCount() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(Integer.parseInt(VALID_THREADS), config.getServerSettings().getLimits().getThreadCount());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsMaxLineBytes() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(Integer.parseInt(VALID_MAX_LINE_BYTES), config.getServerSettings().getLimits().getMaxLineBytes());
+    }
+
+    @Test
+    public void load_ValidFile_ConvertsReadTimeoutToMillis() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(EXPECTED_READ_TIMEOUT_MILLIS, config.getServerSettings().getLimits().getReadTimeoutMillis());
+    }
+
+    @Test
+    public void load_MissingLimits_UsesDefaultReadTimeout() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfig.SERVER_THREADS_KEY);
+        properties.remove(AppConfig.SERVER_MAX_LINE_BYTES_KEY);
+        properties.remove(AppConfig.SERVER_READ_TIMEOUT_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(DEFAULT_READ_TIMEOUT_MILLIS, config.getServerSettings().getLimits().getReadTimeoutMillis());
+    }
+
+    @Test
+    public void load_ValidFile_ReadsDatabaseUrl() throws Exception {
+        AppConfig config = loadValid(validProperties());
 
         assertEquals(VALID_URL, config.getDatabaseSettings().getUrl());
     }
 
     @Test
-    public void load_ValidFileAndPassword_ReadsDatabaseUser() throws Exception {
-        Path configFile = writeConfig(validProperties());
-
-        AppConfig config = AppConfig.load(configFile.toString(), environmentWith(VALID_PASSWORD));
+    public void load_ValidFile_ReadsDatabaseUser() throws Exception {
+        AppConfig config = loadValid(validProperties());
 
         assertEquals(VALID_USER, config.getDatabaseSettings().getUser());
     }
 
     @Test
-    public void load_ValidFileAndPassword_ReadsPasswordFromEnvironment() throws Exception {
-        Path configFile = writeConfig(validProperties());
+    public void load_ValidEnvironment_ReadsDatabasePassword() throws Exception {
+        AppConfig config = loadValid(validProperties());
 
-        AppConfig config = AppConfig.load(configFile.toString(), environmentWith(VALID_PASSWORD));
-
-        assertArrayEquals(VALID_PASSWORD.toCharArray(), config.getDatabaseSettings().copyPassword());
+        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.getDatabaseSettings().copyPassword());
     }
 
     @Test
-    public void load_MissingPasswordVariable_ThrowsConfigException() throws Exception {
+    public void load_MissingDatabasePasswordVariable_ThrowsConfigException() throws Exception {
         Path configFile = writeConfig(validProperties());
-        Function<String, String> environment = emptyEnvironment();
+        Map<String, String> variables = validEnvironment();
+        variables.remove(AppConfig.DB_PASSWORD_VARIABLE);
 
-        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), variables::get));
     }
 
     @Test
-    public void load_EmptyPasswordVariable_ThrowsConfigException() throws Exception {
+    public void load_EmptyDatabasePasswordVariable_ThrowsConfigException() throws Exception {
         Path configFile = writeConfig(validProperties());
-        Function<String, String> environment = environmentWith(EMPTY_VALUE);
+        Map<String, String> variables = validEnvironment();
+        variables.put(AppConfig.DB_PASSWORD_VARIABLE, EMPTY_VALUE);
 
-        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), variables::get));
+    }
+
+    @Test
+    public void load_MissingKeystorePasswordVariable_ThrowsConfigException() throws Exception {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.remove(AppConfig.KEYSTORE_PASSWORD_VARIABLE);
+
+        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), variables::get));
+    }
+
+    @Test
+    public void load_MissingKeystorePath_ThrowsConfigException() throws Exception {
+        assertInvalidWithout(AppConfig.SERVER_KEYSTORE_KEY);
     }
 
     @Test
     public void load_MissingFile_ThrowsConfigException() {
         Path missingFile = folder.resolve(MISSING_FILE_NAME);
-        Function<String, String> environment = environmentWith(VALID_PASSWORD);
+        Function<String, String> environment = validEnvironment()::get;
 
         assertThrows(ConfigException.class, () -> AppConfig.load(missingFile.toString(), environment));
     }
 
     @Test
     public void load_NonNumericPort_ThrowsConfigException() throws Exception {
-        Path configFile = writeConfig(properties(NON_NUMERIC_PORT, VALID_URL, VALID_USER));
-        Function<String, String> environment = environmentWith(VALID_PASSWORD);
-
-        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+        assertInvalidWith(AppConfig.SERVER_PORT_KEY, NON_NUMERIC_VALUE);
     }
 
     @Test
     public void load_PortOutOfRange_ThrowsConfigException() throws Exception {
-        Path configFile = writeConfig(properties(String.valueOf(OUT_OF_RANGE_PORT), VALID_URL, VALID_USER));
-        Function<String, String> environment = environmentWith(VALID_PASSWORD);
+        assertInvalidWith(AppConfig.SERVER_PORT_KEY, OUT_OF_RANGE_PORT);
+    }
 
-        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+    @Test
+    public void load_ZeroThreads_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfig.SERVER_THREADS_KEY, ZERO);
+    }
+
+    @Test
+    public void load_NonNumericMaxLineBytes_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfig.SERVER_MAX_LINE_BYTES_KEY, NON_NUMERIC_VALUE);
     }
 
     @Test
     public void load_NonMysqlUrl_ThrowsConfigException() throws Exception {
-        Path configFile = writeConfig(properties(String.valueOf(VALID_PORT), NON_MYSQL_URL, VALID_USER));
-        Function<String, String> environment = environmentWith(VALID_PASSWORD);
-
-        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+        assertInvalidWith(AppConfig.DB_URL_KEY, NON_MYSQL_URL);
     }
 
     @Test
-    public void load_MissingUser_ThrowsConfigException() throws Exception {
-        Path configFile = writeConfig(properties(String.valueOf(VALID_PORT), VALID_URL, EMPTY_VALUE));
-        Function<String, String> environment = environmentWith(VALID_PASSWORD);
-
-        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+    public void load_MissingDatabaseUser_ThrowsConfigException() throws Exception {
+        assertInvalidWithout(AppConfig.DB_USER_KEY);
     }
 
     @Test
     public void clearSecrets_LoadedConfig_ZeroesDatabasePassword() throws Exception {
-        Path configFile = writeConfig(validProperties());
-        AppConfig config = AppConfig.load(configFile.toString(), environmentWith(VALID_PASSWORD));
+        AppConfig config = loadValid(validProperties());
 
         config.clearSecrets();
 
-        assertArrayEquals(new char[VALID_PASSWORD.length()], config.getDatabaseSettings().copyPassword());
+        assertArrayEquals(new char[DATABASE_PASSWORD.length()], config.getDatabaseSettings().copyPassword());
     }
 
-    private Path writeConfig(String content) throws IOException {
+    @Test
+    public void clearSecrets_LoadedConfig_ZeroesKeystorePassword() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        config.clearSecrets();
+
+        assertArrayEquals(new char[KEYSTORE_PASSWORD.length()], config.getServerSettings().getKeystore().copyPassword());
+    }
+
+    private void assertInvalidWith(String key, String value) throws IOException {
+        Map<String, String> properties = validProperties();
+        properties.put(key, value);
+        Path configFile = writeConfig(properties);
+        Function<String, String> environment = validEnvironment()::get;
+
+        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+    }
+
+    private void assertInvalidWithout(String key) throws IOException {
+        Map<String, String> properties = validProperties();
+        properties.remove(key);
+        Path configFile = writeConfig(properties);
+        Function<String, String> environment = validEnvironment()::get;
+
+        assertThrows(ConfigException.class, () -> AppConfig.load(configFile.toString(), environment));
+    }
+
+    private AppConfig loadValid(Map<String, String> properties) throws IOException, ConfigException {
+        Path configFile = writeConfig(properties);
+
+        return AppConfig.load(configFile.toString(), validEnvironment()::get);
+    }
+
+    private Path writeConfig(Map<String, String> properties) throws IOException {
+        StringBuilder content = new StringBuilder();
+        for (Map.Entry<String, String> property : properties.entrySet()) {
+            content.append(property.getKey()).append(KEY_VALUE_SEPARATOR).append(property.getValue()).append(LINE_SEPARATOR);
+        }
         Path configFile = folder.resolve(CONFIG_FILE_NAME);
-        Files.write(configFile, content.getBytes(StandardCharsets.UTF_8));
+        Files.write(configFile, content.toString().getBytes(StandardCharsets.UTF_8));
 
         return configFile;
     }
 
-    private String validProperties() {
-        return properties(String.valueOf(VALID_PORT), VALID_URL, VALID_USER);
+    private Map<String, String> validProperties() {
+        Map<String, String> properties = new HashMap<>();
+        properties.put(AppConfig.SERVER_HOST_KEY, VALID_HOST);
+        properties.put(AppConfig.SERVER_PORT_KEY, VALID_PORT);
+        properties.put(AppConfig.SERVER_KEYSTORE_KEY, VALID_KEYSTORE);
+        properties.put(AppConfig.SERVER_THREADS_KEY, VALID_THREADS);
+        properties.put(AppConfig.SERVER_MAX_LINE_BYTES_KEY, VALID_MAX_LINE_BYTES);
+        properties.put(AppConfig.SERVER_READ_TIMEOUT_KEY, VALID_READ_TIMEOUT);
+        properties.put(AppConfig.DB_URL_KEY, VALID_URL);
+        properties.put(AppConfig.DB_USER_KEY, VALID_USER);
+
+        return properties;
     }
 
-    private String properties(String port, String url, String user) {
-        return line(AppConfig.SERVER_PORT_KEY, port) + line(AppConfig.DB_URL_KEY, url) + line(AppConfig.DB_USER_KEY, user);
-    }
+    private Map<String, String> validEnvironment() {
+        Map<String, String> variables = new HashMap<>();
+        variables.put(AppConfig.DB_PASSWORD_VARIABLE, DATABASE_PASSWORD);
+        variables.put(AppConfig.KEYSTORE_PASSWORD_VARIABLE, KEYSTORE_PASSWORD);
 
-    private String line(String key, String value) {
-        return key + KEY_VALUE_SEPARATOR + value + LINE_SEPARATOR;
-    }
-
-    private Function<String, String> environmentWith(String password) {
-        return Collections.singletonMap(AppConfig.DB_PASSWORD_VARIABLE, password)::get;
-    }
-
-    private Function<String, String> emptyEnvironment() {
-        return Collections.<String, String>emptyMap()::get;
+        return variables;
     }
 }

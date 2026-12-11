@@ -26,6 +26,7 @@ public class DatabaseConnectionTest {
     private static final String EXPECTED_ROLE_COUNT = "3";
     private static final String TLS_PREFIX = "TLS";
     private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
+    private static final String UNUSED_KEYSTORE_PASSWORD = "not-used-in-database-tests";
 
     private static AppConfig config;
 
@@ -33,7 +34,7 @@ public class DatabaseConnectionTest {
     public static void loadConfig() throws Exception {
         String password = System.getenv(AppConfig.DB_PASSWORD_VARIABLE);
         assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
-        config = AppConfig.load(CONFIG_FILE);
+        config = AppConfig.load(CONFIG_FILE, DatabaseConnectionTest::readTestEnvironment);
     }
 
     @AfterAll
@@ -59,6 +60,15 @@ public class DatabaseConnectionTest {
         String tlsVersion = querySingleValue(databaseConnection, SQL_SELECT_TLS_VERSION, STATUS_VALUE_COLUMN);
 
         assertTrue(tlsVersion != null && tlsVersion.startsWith(TLS_PREFIX));
+    }
+
+    private static String readTestEnvironment(String variable) {
+        String value = System.getenv(variable);
+        if (value == null && AppConfig.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
+            value = UNUSED_KEYSTORE_PASSWORD;
+        }
+
+        return value;
     }
 
     private String querySingleValue(DatabaseConnection databaseConnection, String sql, int column) throws SQLException {
