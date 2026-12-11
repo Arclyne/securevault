@@ -51,6 +51,30 @@ En Windows el separador del `-cp` es `;`. Desde IntelliJ: ejecutar `mx.uv.fei.se
 
 Tras arrancar, el proxy rechaza durante ~120 s los mensajes que pudieron enviarse antes del reinicio (protección contra repetición).
 
+## Prueba proxy ↔ Core (PING)
+`LiveProxyPingTest` cifra un `PING` como lo haría el cliente, lo manda al proxy que está corriendo y espera `PONG` del Core. Sin sus tres variables se salta, así que `mvn test` normal no lo corre.
+
+1. Arrancar el Core (ver `README.md` de la raíz) y después el proxy. Los dos deben mostrar en el log que escuchan (`TLS server listening on …` y `Listening for clients on …`).
+2. Esperar 2 minutos desde que arrancó el proxy: antes de eso rechaza todo con `SENT_BEFORE_RESTART`.
+3. En otra terminal, en `SecureVault-Consola`:
+   ```
+   export SV_LIVE_PROXY_HOST=127.0.0.1
+   export SV_LIVE_PROXY_PORT=9500
+   export SV_LIVE_PROXY_CERT=/ruta/a/proxy.cer
+   mvn test -Dtest=LiveProxyPingTest
+   ```
+   En IntelliJ: ejecutar `LiveProxyPingTest` con esas tres variables de entorno.
+4. Funcionó si el log dice `Core answered through the proxy: {"status":"OK","data":{"message":"PONG"}}` y el test pasa.
+
+| Respuesta | Qué revisar |
+|---|---|
+| `code 400` y en el proxy `SENT_BEFORE_RESTART` | Faltó esperar los 2 minutos |
+| `code 400` y en el Core `Invalid HMAC signature` | `SV_PROXY_PSK` distinta en el Core y en el proxy |
+| `code 500` | El Core no está corriendo, `core.host`/`core.port` no coinciden o `core-trust.p12` no es del `core.p12` actual |
+| `Connection refused` | El proxy no está corriendo o el host/puerto del test no coincide con `listen.host`/`listen.port` |
+
+En dos computadoras: el Core usa `server.host` con su IP de red local; el proxy pone esa IP en `core.host` y su propia IP en `listen.host`; el test usa la IP del proxy en `SV_LIVE_PROXY_HOST`.
+
 ## Contrato con el cliente
 Cada petición es una línea `{key, iv, data}` y cada respuesta una línea `{iv, data}` cifrada con la misma llave del mensaje. Si el proxy no puede abrir la trama, contesta en texto plano `{"status":"ERROR","code":N,"traceId":"…"}` y cierra la conexión; el cliente debe tratarlo como fallo de red y no como veredicto del servidor.
 
