@@ -23,9 +23,12 @@ public class ReplayGuardTest {
     private static final long NOW = 1765420000L;
     private static final long MAX_CLOCK_SKEW_SECONDS = 30L;
     private static final int MAX_REMEMBERED_NONCES = 2;
-    private static final int LARGE_NONCE_CAP = 100;
+    private static final int LARGE_NONCE_CAP = 1000;
     private static final int CONCURRENT_ATTEMPTS = 16;
-    private static final int SINGLE_ACCEPTANCE = 1;
+    private static final int CONCURRENT_ROUNDS = 200;
+    private static final long CLOCK_JUMP_SECONDS = 100L;
+    private static final String ROUND_NONCE_PREFIX = "round-nonce-";
+    private static final String ROUND_FORMAT = "%04d";
     private static final String FIRST_NONCE = "a1b2c3d4-0000-4000-8000-000000000001";
     private static final String SECOND_NONCE = "a1b2c3d4-0000-4000-8000-000000000002";
     private static final String THIRD_NONCE = "a1b2c3d4-0000-4000-8000-000000000003";
@@ -97,15 +100,26 @@ public class ReplayGuardTest {
     }
 
     @Test
-    public void check_ClockMovedBackward_StillRejectsReplay() throws Exception {
+    public void check_ClockMovedBackWithinSkew_StillRejectsReplay() throws Exception {
         replayGuard.check(envelopeAt(NOW, FIRST_NONCE));
         clock.setInstant(Instant.ofEpochSecond(NOW + MAX_CLOCK_SKEW_SECONDS + 1));
         replayGuard.check(envelopeAt(NOW + MAX_CLOCK_SKEW_SECONDS + 1, SECOND_NONCE));
-        clock.setInstant(Instant.ofEpochSecond(NOW));
+        clock.setInstant(Instant.ofEpochSecond(NOW + 1));
 
         Optional<ErrorCategory> category = rejectionCategory(envelopeAt(NOW, FIRST_NONCE));
 
         assertEquals(Optional.of(ErrorCategory.INTEGRITY), category);
+    }
+
+    @Test
+    public void check_ClockMovedBackBeyondSkew_RejectsAsInternal() throws Exception {
+        clock.setInstant(Instant.ofEpochSecond(NOW + CLOCK_JUMP_SECONDS));
+        replayGuard.check(envelopeAt(NOW + CLOCK_JUMP_SECONDS, FIRST_NONCE));
+        clock.setInstant(Instant.ofEpochSecond(NOW));
+
+        Optional<ErrorCategory> category = rejectionCategory(envelopeAt(NOW, SECOND_NONCE));
+
+        assertEquals(Optional.of(ErrorCategory.INTERNAL), category);
     }
 
     @Test
@@ -172,30 +186,42 @@ public class ReplayGuardTest {
     }
 
     @Test
-    public void check_SameNonceFromManyThreads_AcceptsOnlyOnce() throws Exception {
+    public void check_SameNonceFromManyThreads_AcceptsOncePerRound() throws Exception {
         ReplayGuard sharedGuard = new ReplayGuard(clock, MAX_CLOCK_SKEW_SECONDS, LARGE_NONCE_CAP);
 
-        int acceptedCount = countConcurrentAcceptances(sharedGuard, envelopeAt(NOW, FIRST_NONCE));
+        int acceptedCount = countAcceptancesOverRounds(sharedGuard);
 
-        assertEquals(SINGLE_ACCEPTANCE, acceptedCount);
+        assertEquals(CONCURRENT_ROUNDS, acceptedCount);
     }
 
-    private int countConcurrentAcceptances(ReplayGuard guard, ProxyEnvelope envelope) throws Exception {
+    private int countAcceptancesOverRounds(ReplayGuard guard) throws Exception {
         ExecutorService executor = Executors.newFixedThreadPool(CONCURRENT_ATTEMPTS);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<Boolean>> results = new ArrayList<>();
-        int acceptedCount;
+        int acceptedCount = 0;
         try {
-            for (int attempt = 0; attempt < CONCURRENT_ATTEMPTS; attempt++) {
-                results.add(executor.submit(acceptanceTask(guard, envelope, start)));
+            for (int round = 0; round < CONCURRENT_ROUNDS; round++) {
+                acceptedCount += countConcurrentAcceptances(executor, guard, envelopeAt(NOW, roundNonce(round)));
             }
-            start.countDown();
-            acceptedCount = countAccepted(results);
         } finally {
             executor.shutdownNow();
         }
 
         return acceptedCount;
+    }
+
+    private String roundNonce(int round) {
+        return ROUND_NONCE_PREFIX + String.format(ROUND_FORMAT, round);
+    }
+
+    private int countConcurrentAcceptances(ExecutorService executor, ReplayGuard guard, ProxyEnvelope envelope)
+            throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> results = new ArrayList<>();
+        for (int attempt = 0; attempt < CONCURRENT_ATTEMPTS; attempt++) {
+            results.add(executor.submit(acceptanceTask(guard, envelope, start)));
+        }
+        start.countDown();
+
+        return countAccepted(results);
     }
 
     private Callable<Boolean> acceptanceTask(ReplayGuard guard, ProxyEnvelope envelope, CountDownLatch start) {

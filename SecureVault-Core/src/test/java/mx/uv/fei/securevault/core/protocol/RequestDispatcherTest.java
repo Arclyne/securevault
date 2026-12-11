@@ -2,9 +2,9 @@ package mx.uv.fei.securevault.core.protocol;
 
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.EnumMap;
-import java.util.Optional;
 
 import com.google.gson.JsonObject;
 import org.junit.jupiter.api.Test;
@@ -16,9 +16,7 @@ public class RequestDispatcherTest {
 
     @Test
     public void dispatch_RegisteredAction_ReturnsHandlerPayload() throws Exception {
-        EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
-        handlers.put(Action.PING, new PingHandler());
-        RequestDispatcher dispatcher = new RequestDispatcher(handlers);
+        RequestDispatcher dispatcher = new RequestDispatcher(completeHandlers());
 
         JsonObject payload = dispatcher.dispatch(pingRequest);
 
@@ -26,33 +24,27 @@ public class RequestDispatcherTest {
     }
 
     @Test
-    public void dispatch_ActionWithoutHandler_RejectsAsInvalidInput() {
-        RequestDispatcher dispatcher = new RequestDispatcher(new EnumMap<>(Action.class));
+    public void constructor_ActionWithoutHandler_ThrowsIllegalArgumentException() {
+        EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
 
-        Optional<ErrorCategory> category = rejectionCategory(dispatcher);
-
-        assertEquals(Optional.of(ErrorCategory.INVALID_INPUT), category);
+        assertThrows(IllegalArgumentException.class, () -> new RequestDispatcher(handlers));
     }
 
     @Test
-    public void dispatch_HandlerAddedAfterConstruction_IsIgnored() {
-        EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
+    public void dispatch_HandlerRemovedAfterConstruction_StillDispatches() throws Exception {
+        EnumMap<Action, ActionHandler> handlers = completeHandlers();
         RequestDispatcher dispatcher = new RequestDispatcher(handlers);
-        handlers.put(Action.PING, new PingHandler());
+        handlers.clear();
 
-        Optional<ErrorCategory> category = rejectionCategory(dispatcher);
+        JsonObject payload = dispatcher.dispatch(pingRequest);
 
-        assertEquals(Optional.of(ErrorCategory.INVALID_INPUT), category);
+        assertEquals(PingHandler.PONG_MESSAGE, payload.get(ResponseFactory.MESSAGE_FIELD).getAsString());
     }
 
-    private Optional<ErrorCategory> rejectionCategory(RequestDispatcher dispatcher) {
-        Optional<ErrorCategory> category = Optional.empty();
-        try {
-            dispatcher.dispatch(pingRequest);
-        } catch (RequestRejectedException e) {
-            category = Optional.of(e.getCategory());
-        }
+    private EnumMap<Action, ActionHandler> completeHandlers() {
+        EnumMap<Action, ActionHandler> handlers = new EnumMap<>(Action.class);
+        handlers.put(Action.PING, new PingHandler());
 
-        return category;
+        return handlers;
     }
 }

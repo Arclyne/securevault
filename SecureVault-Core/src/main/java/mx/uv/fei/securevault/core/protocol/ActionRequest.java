@@ -11,7 +11,7 @@ public final class ActionRequest {
 
     public ActionRequest(Action action, JsonObject content) {
         this.action = action;
-        this.content = content.deepCopy();
+        this.content = content;
     }
 
     public Action getAction() {

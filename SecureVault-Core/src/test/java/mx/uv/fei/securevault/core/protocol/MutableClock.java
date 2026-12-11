@@ -9,7 +9,7 @@ import java.time.ZoneOffset;
 
 public final class MutableClock extends Clock {
 
-    private Instant instant;
+    private volatile Instant instant;
 
     public MutableClock(Instant instant) {
         this.instant = instant;

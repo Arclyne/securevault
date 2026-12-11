@@ -18,6 +18,7 @@ public final class ReplayGuard {
     private static final String INVALID_NONCE_MESSAGE = "Nonce has an invalid format";
     private static final String NONCE_CAP_MESSAGE = "Remembered nonce cap reached";
     private static final String REPEATED_NONCE_MESSAGE = "Repeated nonce (possible replay)";
+    private static final String CLOCK_MOVED_BACKWARD_MESSAGE = "Server clock moved backward beyond the allowed skew";
 
     private final Clock clock;
     private final long maxClockSkewSeconds;
@@ -46,9 +47,16 @@ public final class ReplayGuard {
     private synchronized void rememberWithinWindow(ProxyEnvelope envelope) throws RequestRejectedException {
         long now = clock.instant().getEpochSecond();
         latestSecond = Math.max(latestSecond, now);
+        requireStableClock(now);
         requireFreshTimestamp(envelope.getTimestamp(), now);
         purgeOncePerSecond();
         rememberNonce(envelope.getNonce(), envelope.getTimestamp() + maxClockSkewSeconds);
+    }
+
+    private void requireStableClock(long now) throws RequestRejectedException {
+        if (now < latestSecond - maxClockSkewSeconds) {
+            throw new RequestRejectedException(ErrorCategory.INTERNAL, CLOCK_MOVED_BACKWARD_MESSAGE);
+        }
     }
 
     private void requireFreshTimestamp(long timestamp, long now) throws RequestRejectedException {
