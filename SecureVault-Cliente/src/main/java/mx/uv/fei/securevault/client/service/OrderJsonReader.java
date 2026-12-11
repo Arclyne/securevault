@@ -58,7 +58,7 @@ final class OrderJsonReader {
 
     private static List<ReceivedDocument> documentsOf(JsonObject data) throws ServerCallException {
         JsonArray array = arrayOf(data, DOCUMENTS_FIELD);
-        if (array.size() == 0 || array.size() > MAX_DOCUMENTS) {
+        if (array.isEmpty() || array.size() > MAX_DOCUMENTS) {
             throw incomplete();
         }
         List<ReceivedDocument> documents = new ArrayList<>();
