@@ -25,7 +25,7 @@ public class RequestHandlerTest {
     public void handle_PingAction_ReturnsOkStatus() {
         JsonObject response = handle(PING_REQUEST);
 
-        assertEquals(ResponseStatus.OK.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
@@ -39,7 +39,7 @@ public class RequestHandlerTest {
     public void handle_UnknownAction_ReturnsErrorStatus() {
         JsonObject response = handle(UNKNOWN_ACTION_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
@@ -53,42 +53,42 @@ public class RequestHandlerTest {
     public void handle_LowercaseAction_ReturnsErrorStatus() {
         JsonObject response = handle(LOWERCASE_PING_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_MissingAction_ReturnsErrorStatus() {
         JsonObject response = handle(MISSING_ACTION_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_NumericAction_ReturnsErrorStatus() {
         JsonObject response = handle(NUMERIC_ACTION_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_JsonArray_ReturnsErrorStatus() {
         JsonObject response = handle(ARRAY_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_MalformedJson_ReturnsErrorStatus() {
         JsonObject response = handle(MALFORMED_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     @Test
     public void handle_PlainText_ReturnsErrorStatus() {
         JsonObject response = handle(PLAIN_TEXT_REQUEST);
 
-        assertEquals(ResponseStatus.ERROR.name(), response.get(RequestHandler.STATUS_FIELD).getAsString());
+        assertEquals(ResponseStatus.ERROR.getProtocolValue(), response.get(RequestHandler.STATUS_FIELD).getAsString());
     }
 
     private JsonObject handle(String request) {

@@ -3,7 +3,6 @@ package mx.uv.fei.securevault.core.network;
 
 import java.io.IOException;
 import java.net.Socket;
-import java.net.SocketException;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -22,12 +21,14 @@ public final class CoreServer {
     private static final Logger log = LoggerFactory.getLogger(CoreServer.class);
     private static final long IDLE_THREAD_SECONDS = 0L;
     private static final long SHUTDOWN_WAIT_SECONDS = 5L;
+    private static final long ACCEPT_RETRY_DELAY_MILLIS = 200L;
 
     private final SSLServerSocket serverSocket;
     private final ThreadPoolExecutor workers;
     private final RequestHandler requestHandler;
     private final int maxLineBytes;
-    private final int readTimeoutMillis;
+    private final int requestTimeoutMillis;
+    private final int connectionLifetimeMillis;
 
     private CoreServer(SSLServerSocket serverSocket, AppConfig config) {
         this.serverSocket = serverSocket;
@@ -35,7 +36,8 @@ public final class CoreServer {
                 IDLE_THREAD_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()));
         this.requestHandler = new RequestHandler();
         this.maxLineBytes = config.getMaxLineBytes();
-        this.readTimeoutMillis = config.getReadTimeoutMillis();
+        this.requestTimeoutMillis = config.getRequestTimeoutMillis();
+        this.connectionLifetimeMillis = config.getConnectionLifetimeMillis();
     }
 
     public static CoreServer open(AppConfig config) throws TlsSetupException {
@@ -50,7 +52,7 @@ public final class CoreServer {
 
     public void serve() {
         log.info("Servidor TLS escuchando en {}:{}", serverSocket.getInetAddress().getHostAddress(), getLocalPort());
-        while (!serverSocket.isClosed()) {
+        while (!serverSocket.isClosed() && !Thread.currentThread().isInterrupted()) {
             acceptNextClient();
         }
     }
@@ -68,18 +70,31 @@ public final class CoreServer {
 
     private void acceptNextClient() {
         try {
-            Socket clientSocket = serverSocket.accept();
-            dispatch(clientSocket);
-        } catch (SocketException e) {
-            log.debug("Puerto del servidor cerrado: {}", e.getMessage());
+            dispatch(serverSocket.accept());
         } catch (IOException e) {
-            log.warn("No se pudo aceptar una conexión: {}", e.getMessage());
+            reportAcceptFailure(e);
+        }
+    }
+
+    private void reportAcceptFailure(IOException failure) {
+        if (!serverSocket.isClosed()) {
+            log.warn("No se pudo aceptar una conexión: {}", failure.getMessage());
+            pauseBeforeRetry();
+        }
+    }
+
+    private void pauseBeforeRetry() {
+        try {
+            Thread.sleep(ACCEPT_RETRY_DELAY_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
     private void dispatch(Socket clientSocket) throws IOException {
         try {
-            workers.execute(new ClientConnectionHandler(clientSocket, requestHandler, maxLineBytes, readTimeoutMillis));
+            workers.execute(new ClientConnectionHandler(clientSocket, requestHandler, maxLineBytes,
+                    requestTimeoutMillis, connectionLifetimeMillis));
         } catch (RejectedExecutionException e) {
             log.warn("Servidor saturado, se rechaza la conexión de {}", clientSocket.getRemoteSocketAddress());
             clientSocket.close();
@@ -88,8 +103,11 @@ public final class CoreServer {
 
     private void awaitWorkers() {
         try {
-            workers.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS);
+            if (!workers.awaitTermination(SHUTDOWN_WAIT_SECONDS, TimeUnit.SECONDS)) {
+                workers.shutdownNow();
+            }
         } catch (InterruptedException e) {
+            workers.shutdownNow();
             Thread.currentThread().interrupt();
         }
     }

@@ -26,9 +26,12 @@ public class AppConfigLoaderTest {
     private static final String VALID_KEYSTORE = "core.p12";
     private static final String VALID_THREADS = "8";
     private static final String VALID_MAX_LINE_BYTES = "4096";
-    private static final String VALID_READ_TIMEOUT = "10";
-    private static final int EXPECTED_READ_TIMEOUT_MILLIS = 10000;
-    private static final int DEFAULT_READ_TIMEOUT_MILLIS = 30000;
+    private static final String VALID_REQUEST_TIMEOUT = "10";
+    private static final int EXPECTED_REQUEST_TIMEOUT_MILLIS = 10000;
+    private static final int DEFAULT_REQUEST_TIMEOUT_MILLIS = 30000;
+    private static final String VALID_CONNECTION_LIFETIME = "120";
+    private static final int EXPECTED_CONNECTION_LIFETIME_MILLIS = 120000;
+    private static final int DEFAULT_CONNECTION_LIFETIME_MILLIS = 600000;
     private static final String VALID_URL = "jdbc:mysql://127.0.0.1:3306/securevault?sslMode=REQUIRED";
     private static final String NON_MYSQL_URL = "jdbc:postgresql://127.0.0.1/securevault";
     private static final String VALID_USER = "securevault_app";
@@ -79,7 +82,7 @@ public class AppConfigLoaderTest {
     public void load_ValidEnvironment_ReadsKeystorePassword() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertArrayEquals(KEYSTORE_PASSWORD.toCharArray(), config.copyKeystorePassword());
+        assertArrayEquals(KEYSTORE_PASSWORD.toCharArray(), config.getKeystorePassword().copyValue());
     }
 
     @Test
@@ -97,22 +100,42 @@ public class AppConfigLoaderTest {
     }
 
     @Test
-    public void load_ValidFile_ConvertsReadTimeoutToMillis() throws Exception {
+    public void load_ValidFile_ConvertsRequestTimeoutToMillis() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(EXPECTED_READ_TIMEOUT_MILLIS, config.getReadTimeoutMillis());
+        assertEquals(EXPECTED_REQUEST_TIMEOUT_MILLIS, config.getRequestTimeoutMillis());
     }
 
     @Test
-    public void load_MissingLimits_UsesDefaultReadTimeout() throws Exception {
+    public void load_MissingLimits_UsesDefaultRequestTimeout() throws Exception {
         Map<String, String> properties = validProperties();
-        properties.remove(AppConfigLoader.SERVER_THREADS_KEY);
-        properties.remove(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY);
-        properties.remove(AppConfigLoader.SERVER_READ_TIMEOUT_KEY);
+        properties.remove(AppConfigLoader.SERVER_REQUEST_TIMEOUT_KEY);
 
         AppConfig config = loadValid(properties);
 
-        assertEquals(DEFAULT_READ_TIMEOUT_MILLIS, config.getReadTimeoutMillis());
+        assertEquals(DEFAULT_REQUEST_TIMEOUT_MILLIS, config.getRequestTimeoutMillis());
+    }
+
+    @Test
+    public void load_ValidFile_ConvertsConnectionLifetimeToMillis() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(EXPECTED_CONNECTION_LIFETIME_MILLIS, config.getConnectionLifetimeMillis());
+    }
+
+    @Test
+    public void load_MissingLifetime_UsesDefaultConnectionLifetime() throws Exception {
+        Map<String, String> properties = validProperties();
+        properties.remove(AppConfigLoader.SERVER_CONNECTION_LIFETIME_KEY);
+
+        AppConfig config = loadValid(properties);
+
+        assertEquals(DEFAULT_CONNECTION_LIFETIME_MILLIS, config.getConnectionLifetimeMillis());
+    }
+
+    @Test
+    public void load_ZeroConnectionLifetime_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.SERVER_CONNECTION_LIFETIME_KEY, ZERO);
     }
 
     @Test
@@ -133,7 +156,7 @@ public class AppConfigLoaderTest {
     public void load_ValidEnvironment_ReadsDatabasePassword() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.copyDatabasePassword());
+        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.getDatabasePassword().copyValue());
     }
 
     @Test
@@ -248,7 +271,8 @@ public class AppConfigLoaderTest {
         properties.put(AppConfigLoader.SERVER_KEYSTORE_KEY, VALID_KEYSTORE);
         properties.put(AppConfigLoader.SERVER_THREADS_KEY, VALID_THREADS);
         properties.put(AppConfigLoader.SERVER_MAX_LINE_BYTES_KEY, VALID_MAX_LINE_BYTES);
-        properties.put(AppConfigLoader.SERVER_READ_TIMEOUT_KEY, VALID_READ_TIMEOUT);
+        properties.put(AppConfigLoader.SERVER_REQUEST_TIMEOUT_KEY, VALID_REQUEST_TIMEOUT);
+        properties.put(AppConfigLoader.SERVER_CONNECTION_LIFETIME_KEY, VALID_CONNECTION_LIFETIME);
         properties.put(AppConfigLoader.DB_URL_KEY, VALID_URL);
         properties.put(AppConfigLoader.DB_USER_KEY, VALID_USER);
 

@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import org.slf4j.Logger;
@@ -20,41 +21,48 @@ public final class ClientConnectionHandler implements Runnable {
     private final Socket socket;
     private final RequestHandler requestHandler;
     private final int maxLineBytes;
-    private final int readTimeoutMillis;
+    private final int requestTimeoutMillis;
+    private final int connectionLifetimeMillis;
 
     public ClientConnectionHandler(Socket socket, RequestHandler requestHandler, int maxLineBytes,
-                                   int readTimeoutMillis) {
+                                   int requestTimeoutMillis, int connectionLifetimeMillis) {
         this.socket = socket;
         this.requestHandler = requestHandler;
         this.maxLineBytes = maxLineBytes;
-        this.readTimeoutMillis = readTimeoutMillis;
+        this.requestTimeoutMillis = requestTimeoutMillis;
+        this.connectionLifetimeMillis = connectionLifetimeMillis;
     }
 
     @Override
     public void run() {
-        String remoteAddress = socket.getRemoteSocketAddress().toString();
+        String remoteAddress = String.valueOf(socket.getRemoteSocketAddress());
         try (Socket clientSocket = socket) {
-            clientSocket.setSoTimeout(readTimeoutMillis);
             serveRequests(clientSocket);
-        } catch (FrameTooLargeException e) {
-            log.warn("Trama demasiado grande desde {}", remoteAddress);
+        } catch (InvalidFrameException e) {
+            log.warn("Trama inválida desde {}: {}", remoteAddress, e.getMessage());
         } catch (SocketTimeoutException e) {
-            log.info("Conexión inactiva cerrada: {}", remoteAddress);
+            log.info("Tiempo agotado, conexión cerrada: {}", remoteAddress);
         } catch (IOException e) {
             log.warn("Conexión terminada con error desde {}: {}", remoteAddress, e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("Error inesperado al atender a {}", remoteAddress, e);
         }
     }
 
     private void serveRequests(Socket clientSocket) throws IOException {
-        LineReader reader = new LineReader(clientSocket.getInputStream(), maxLineBytes);
+        DeadlineInputStream input = new DeadlineInputStream(clientSocket, requestTimeoutMillis,
+                connectionLifetimeMillis);
+        LineReader reader = new LineReader(input, maxLineBytes);
         OutputStream output = clientSocket.getOutputStream();
         try {
-            String requestLine = reader.readLine();
-            while (requestLine != null) {
-                writeLine(output, requestHandler.handle(requestLine));
+            input.startRequest();
+            Optional<String> requestLine = reader.readLine();
+            while (requestLine.isPresent()) {
+                writeLine(output, requestHandler.handle(requestLine.get()));
+                input.startRequest();
                 requestLine = reader.readLine();
             }
-        } catch (FrameTooLargeException e) {
+        } catch (InvalidFrameException e) {
             writeLine(output, requestHandler.buildErrorResponse());
             throw e;
         }

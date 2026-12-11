@@ -18,6 +18,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
+import mx.uv.fei.securevault.core.security.Secret;
 
 
 public final class TlsServerSocketFactory {
@@ -27,7 +28,6 @@ public final class TlsServerSocketFactory {
     private static final String KEYSTORE_TYPE = "PKCS12";
     private static final String CONTEXT_PROTOCOL = "TLS";
     private static final int ACCEPT_BACKLOG = 50;
-    private static final char CLEARED_CHARACTER = '\0';
     private static final List<String> ALLOWED_PROTOCOLS = Arrays.asList(TLS_1_3, TLS_1_2);
 
     private TlsServerSocketFactory() {
@@ -53,7 +53,7 @@ public final class TlsServerSocketFactory {
         if (!Files.isRegularFile(keystorePath)) {
             throw new TlsSetupException("No existe el keystore: " + keystorePath.toAbsolutePath());
         }
-        char[] password = config.copyKeystorePassword();
+        char[] password = config.getKeystorePassword().copyValue();
         SSLContext context;
         try (InputStream input = Files.newInputStream(keystorePath)) {
             KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);
@@ -65,7 +65,7 @@ public final class TlsServerSocketFactory {
         } catch (IOException | GeneralSecurityException e) {
             throw new TlsSetupException("No se pudo cargar el keystore " + keystorePath.toAbsolutePath(), e);
         } finally {
-            Arrays.fill(password, CLEARED_CHARACTER);
+            Secret.wipe(password);
         }
 
         return context;

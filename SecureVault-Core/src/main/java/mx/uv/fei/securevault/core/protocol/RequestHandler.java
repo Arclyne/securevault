@@ -1,6 +1,8 @@
 package mx.uv.fei.securevault.core.protocol;
 
 
+import java.util.Optional;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -16,12 +18,10 @@ public final class RequestHandler {
     public static final String INVALID_REQUEST_MESSAGE = "Solicitud inválida";
 
     public String handle(String requestLine) {
-        Action action = parseAction(requestLine);
-        JsonObject response;
-        if (action == Action.PING) {
+        boolean isPing = parseAction(requestLine).map(Action.PING::equals).orElse(false);
+        JsonObject response = buildResponse(ResponseStatus.ERROR, INVALID_REQUEST_MESSAGE);
+        if (isPing) {
             response = buildResponse(ResponseStatus.OK, PONG_MESSAGE);
-        } else {
-            response = buildResponse(ResponseStatus.ERROR, INVALID_REQUEST_MESSAGE);
         }
 
         return response.toString();
@@ -31,22 +31,21 @@ public final class RequestHandler {
         return buildResponse(ResponseStatus.ERROR, INVALID_REQUEST_MESSAGE).toString();
     }
 
-    private Action parseAction(String requestLine) {
-        Action action = null;
+    private Optional<Action> parseAction(String requestLine) {
+        Optional<Action> action;
         try {
-            JsonElement request = JsonParser.parseString(requestLine);
-            action = readAction(request);
+            action = readAction(JsonParser.parseString(requestLine));
         } catch (JsonParseException e) {
-            action = null;
+            action = Optional.empty();
         }
 
         return action;
     }
 
-    private Action readAction(JsonElement request) {
-        Action action = null;
+    private Optional<Action> readAction(JsonElement request) {
+        Optional<Action> action = Optional.empty();
         if (request.isJsonObject() && hasTextField(request.getAsJsonObject())) {
-            action = findAction(request.getAsJsonObject().get(ACTION_FIELD).getAsString());
+            action = Action.fromProtocolValue(request.getAsJsonObject().get(ACTION_FIELD).getAsString());
         }
 
         return action;
@@ -58,20 +57,9 @@ public final class RequestHandler {
         return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString();
     }
 
-    private Action findAction(String actionName) {
-        Action found = null;
-        for (Action candidate : Action.values()) {
-            if (candidate.name().equals(actionName)) {
-                found = candidate;
-            }
-        }
-
-        return found;
-    }
-
     private JsonObject buildResponse(ResponseStatus status, String message) {
         JsonObject response = new JsonObject();
-        response.addProperty(STATUS_FIELD, status.name());
+        response.addProperty(STATUS_FIELD, status.getProtocolValue());
         response.addProperty(MESSAGE_FIELD, message);
 
         return response;

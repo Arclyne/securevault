@@ -6,10 +6,11 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Arrays;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+
+import mx.uv.fei.securevault.core.security.Secret;
 
 
 public final class AppConfigLoader {
@@ -21,18 +22,18 @@ public final class AppConfigLoader {
     public static final String SERVER_KEYSTORE_KEY = "server.keystore";
     public static final String SERVER_THREADS_KEY = "server.threads";
     public static final String SERVER_MAX_LINE_BYTES_KEY = "server.max.line.bytes";
-    public static final String SERVER_READ_TIMEOUT_KEY = "server.read.timeout.seconds";
+    public static final String SERVER_REQUEST_TIMEOUT_KEY = "server.request.timeout.seconds";
+    public static final String SERVER_CONNECTION_LIFETIME_KEY = "server.connection.lifetime.seconds";
     public static final String DB_URL_KEY = "db.url";
     public static final String DB_USER_KEY = "db.user";
     public static final String DEFAULT_HOST = "127.0.0.1";
     public static final int DEFAULT_THREAD_COUNT = 16;
     public static final int DEFAULT_MAX_LINE_BYTES = 65536;
-    public static final int DEFAULT_READ_TIMEOUT_SECONDS = 30;
+    public static final int DEFAULT_REQUEST_TIMEOUT_SECONDS = 30;
+    public static final int DEFAULT_CONNECTION_LIFETIME_SECONDS = 600;
     private static final String MYSQL_URL_PREFIX = "jdbc:mysql://";
     private static final int MINIMUM_PORT = 1;
     private static final int MAXIMUM_PORT = 65535;
-    private static final int MINIMUM_POSITIVE = 1;
-    private static final char CLEARED_CHARACTER = '\0';
 
     private AppConfigLoader() {
     }
@@ -48,18 +49,16 @@ public final class AppConfigLoader {
         String keystorePath = readRequired(properties, SERVER_KEYSTORE_KEY);
         int threadCount = readPositive(properties, SERVER_THREADS_KEY, DEFAULT_THREAD_COUNT);
         int maxLineBytes = readPositive(properties, SERVER_MAX_LINE_BYTES_KEY, DEFAULT_MAX_LINE_BYTES);
-        int readTimeoutSeconds = readPositive(properties, SERVER_READ_TIMEOUT_KEY, DEFAULT_READ_TIMEOUT_SECONDS);
+        int requestTimeoutMillis = readMillis(properties, SERVER_REQUEST_TIMEOUT_KEY, DEFAULT_REQUEST_TIMEOUT_SECONDS);
+        int connectionLifetimeMillis = readMillis(properties, SERVER_CONNECTION_LIFETIME_KEY,
+                DEFAULT_CONNECTION_LIFETIME_SECONDS);
         String databaseUrl = readDatabaseUrl(properties);
         String databaseUser = readRequired(properties, DB_USER_KEY);
-        char[] keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
-        char[] databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
-        AppConfig config = new AppConfig(serverHost, serverPort, keystorePath, keystorePassword,
-                threadCount, maxLineBytes, (int) TimeUnit.SECONDS.toMillis(readTimeoutSeconds),
-                databaseUrl, databaseUser, databasePassword);
-        Arrays.fill(keystorePassword, CLEARED_CHARACTER);
-        Arrays.fill(databasePassword, CLEARED_CHARACTER);
+        Secret keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
+        Secret databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
 
-        return config;
+        return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, maxLineBytes,
+                requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword);
     }
 
     private static Properties readProperties(Path path) throws ConfigException {
@@ -118,11 +117,15 @@ public final class AppConfigLoader {
     private static int readPositive(Properties properties, String key, int defaultValue) throws ConfigException {
         String value = readOptional(properties, key, String.valueOf(defaultValue));
         int number = parseNumber(key, value);
-        if (number < MINIMUM_POSITIVE) {
+        if (number < 1) {
             throw new ConfigException(key + " debe ser mayor que cero");
         }
 
         return number;
+    }
+
+    private static int readMillis(Properties properties, String key, int defaultSeconds) throws ConfigException {
+        return (int) TimeUnit.SECONDS.toMillis(readPositive(properties, key, defaultSeconds));
     }
 
     private static String readDatabaseUrl(Properties properties) throws ConfigException {
@@ -134,12 +137,15 @@ public final class AppConfigLoader {
         return url;
     }
 
-    private static char[] readSecret(Function<String, String> environment, String variable) throws ConfigException {
+    private static Secret readSecret(Function<String, String> environment, String variable) throws ConfigException {
         String value = environment.apply(variable);
         if (value == null || value.isEmpty()) {
             throw new ConfigException("Falta la variable de entorno " + variable);
         }
+        char[] characters = value.toCharArray();
+        Secret secret = new Secret(characters);
+        Secret.wipe(characters);
 
-        return value.toCharArray();
+        return secret;
     }
 }

@@ -7,7 +7,7 @@ import java.sql.SQLException;
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import mx.uv.fei.securevault.core.config.ConfigException;
-import mx.uv.fei.securevault.core.data.DatabaseConnection;
+import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.network.CoreServer;
 import mx.uv.fei.securevault.core.network.TlsSetupException;
 import org.slf4j.Logger;
@@ -18,7 +18,6 @@ public final class Main {
 
     private static final Logger log = LoggerFactory.getLogger(Main.class);
     private static final String DEFAULT_CONFIG_FILE = "config.properties";
-    private static final int CONFIG_PATH_INDEX = 0;
     private static final int EXIT_INVALID_CONFIG = 1;
     private static final int EXIT_DATABASE_UNAVAILABLE = 2;
     private static final int EXIT_TLS_UNAVAILABLE = 3;
@@ -27,7 +26,7 @@ public final class Main {
     }
 
     public static void main(String[] args) {
-        String configPath = args.length > CONFIG_PATH_INDEX ? args[CONFIG_PATH_INDEX] : DEFAULT_CONFIG_FILE;
+        String configPath = args.length > 0 ? args[0] : DEFAULT_CONFIG_FILE;
         try {
             AppConfig config = AppConfigLoader.load(configPath);
             checkDatabase(config);
@@ -45,7 +44,7 @@ public final class Main {
     }
 
     private static void checkDatabase(AppConfig config) throws SQLException {
-        try (Connection connection = new DatabaseConnection(config).open()) {
+        try (Connection connection = new DatabaseConnectionFactory(config).open()) {
             log.info("Conexión a MySQL correcta");
         }
     }
@@ -55,7 +54,7 @@ public final class Main {
         try {
             server = CoreServer.open(config);
         } finally {
-            config.clearKeystorePassword();
+            config.getKeystorePassword().wipe();
         }
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
         server.serve();

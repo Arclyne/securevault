@@ -2,7 +2,7 @@ package mx.uv.fei.securevault.core.network;
 
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayInputStream;
@@ -22,12 +22,13 @@ public class LineReaderTest {
     private static final String EMPTY = "";
     private static final String OVERSIZED_LINE = "01234567890123456789";
     private static final String ACCENTED_LINE = "órdenes";
+    private static final byte[] INVALID_UTF8_LINE = {(byte) 0xC3, (byte) 0x28, (byte) '\n'};
 
     @Test
     public void readLine_SingleLine_ReturnsContent() throws IOException {
         LineReader reader = readerFor(FIRST_LINE + LINE_FEED);
 
-        String line = reader.readLine();
+        String line = reader.readLine().get();
 
         assertEquals(FIRST_LINE, line);
     }
@@ -36,18 +37,23 @@ public class LineReaderTest {
     public void readLine_CrLfEnding_RemovesCarriageReturn() throws IOException {
         LineReader reader = readerFor(FIRST_LINE + CARRIAGE_RETURN + LINE_FEED);
 
-        String line = reader.readLine();
+        String line = reader.readLine().get();
 
         assertEquals(FIRST_LINE, line);
     }
 
     @Test
-    public void readLine_LastLineWithoutLineFeed_ReturnsContent() throws IOException {
+    public void readLine_LastLineWithoutLineFeed_ThrowsMalformedFrameException() {
         LineReader reader = readerFor(FIRST_LINE);
 
-        String line = reader.readLine();
+        assertThrows(MalformedFrameException.class, reader::readLine);
+    }
 
-        assertEquals(FIRST_LINE, line);
+    @Test
+    public void readLine_InvalidUtf8_ThrowsMalformedFrameException() {
+        LineReader reader = new LineReader(new ByteArrayInputStream(INVALID_UTF8_LINE), MAX_LINE_BYTES);
+
+        assertThrows(MalformedFrameException.class, reader::readLine);
     }
 
     @Test
@@ -55,25 +61,25 @@ public class LineReaderTest {
         LineReader reader = readerFor(FIRST_LINE + LINE_FEED + SECOND_LINE + LINE_FEED);
         reader.readLine();
 
-        String line = reader.readLine();
+        String line = reader.readLine().get();
 
         assertEquals(SECOND_LINE, line);
     }
 
     @Test
-    public void readLine_EmptyStream_ReturnsNull() throws IOException {
+    public void readLine_EmptyStream_ReturnsEmpty() throws IOException {
         LineReader reader = readerFor(EMPTY);
 
-        String line = reader.readLine();
+        boolean hasLine = reader.readLine().isPresent();
 
-        assertNull(line);
+        assertFalse(hasLine);
     }
 
     @Test
     public void readLine_Utf8Content_DecodesAccents() throws IOException {
         LineReader reader = readerFor(ACCENTED_LINE + LINE_FEED);
 
-        String line = reader.readLine();
+        String line = reader.readLine().get();
 
         assertEquals(ACCENTED_LINE, line);
     }

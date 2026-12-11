@@ -1,37 +1,37 @@
 package mx.uv.fei.securevault.core.config;
 
 
-import java.util.Arrays;
+import mx.uv.fei.securevault.core.security.Secret;
 
 
 public final class AppConfig {
 
-    private static final char CLEARED_CHARACTER = '\0';
-
     private final String serverHost;
     private final int serverPort;
     private final String keystorePath;
-    private final char[] keystorePassword;
+    private final Secret keystorePassword;
     private final int threadCount;
     private final int maxLineBytes;
-    private final int readTimeoutMillis;
+    private final int requestTimeoutMillis;
+    private final int connectionLifetimeMillis;
     private final String databaseUrl;
     private final String databaseUser;
-    private final char[] databasePassword;
+    private final Secret databasePassword;
 
-    public AppConfig(String serverHost, int serverPort, String keystorePath, char[] keystorePassword,
-                     int threadCount, int maxLineBytes, int readTimeoutMillis,
-                     String databaseUrl, String databaseUser, char[] databasePassword) {
+    public AppConfig(String serverHost, int serverPort, String keystorePath, Secret keystorePassword,
+                     int threadCount, int maxLineBytes, int requestTimeoutMillis, int connectionLifetimeMillis,
+                     String databaseUrl, String databaseUser, Secret databasePassword) {
         this.serverHost = serverHost;
         this.serverPort = serverPort;
         this.keystorePath = keystorePath;
-        this.keystorePassword = Arrays.copyOf(keystorePassword, keystorePassword.length);
+        this.keystorePassword = keystorePassword;
         this.threadCount = threadCount;
         this.maxLineBytes = maxLineBytes;
-        this.readTimeoutMillis = readTimeoutMillis;
+        this.requestTimeoutMillis = requestTimeoutMillis;
+        this.connectionLifetimeMillis = connectionLifetimeMillis;
         this.databaseUrl = databaseUrl;
         this.databaseUser = databaseUser;
-        this.databasePassword = Arrays.copyOf(databasePassword, databasePassword.length);
+        this.databasePassword = databasePassword;
     }
 
     public String getServerHost() {
@@ -46,8 +46,8 @@ public final class AppConfig {
         return keystorePath;
     }
 
-    public char[] copyKeystorePassword() {
-        return Arrays.copyOf(keystorePassword, keystorePassword.length);
+    public Secret getKeystorePassword() {
+        return keystorePassword;
     }
 
     public int getThreadCount() {
@@ -58,8 +58,12 @@ public final class AppConfig {
         return maxLineBytes;
     }
 
-    public int getReadTimeoutMillis() {
-        return readTimeoutMillis;
+    public int getRequestTimeoutMillis() {
+        return requestTimeoutMillis;
+    }
+
+    public int getConnectionLifetimeMillis() {
+        return connectionLifetimeMillis;
     }
 
     public String getDatabaseUrl() {
@@ -70,16 +74,12 @@ public final class AppConfig {
         return databaseUser;
     }
 
-    public char[] copyDatabasePassword() {
-        return Arrays.copyOf(databasePassword, databasePassword.length);
-    }
-
-    public void clearKeystorePassword() {
-        Arrays.fill(keystorePassword, CLEARED_CHARACTER);
+    public Secret getDatabasePassword() {
+        return databasePassword;
     }
 
     public void clearSecrets() {
-        clearKeystorePassword();
-        Arrays.fill(databasePassword, CLEARED_CHARACTER);
+        keystorePassword.wipe();
+        databasePassword.wipe();
     }
 }

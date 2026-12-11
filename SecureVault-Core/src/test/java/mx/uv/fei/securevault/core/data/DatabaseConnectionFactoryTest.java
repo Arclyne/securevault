@@ -17,7 +17,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 
-public class DatabaseConnectionTest {
+public class DatabaseConnectionFactoryTest {
 
     private static final String CONFIG_FILE = "config.properties";
     private static final String SQL_COUNT_ROLES = "SELECT COUNT(*) FROM roles";
@@ -35,7 +35,7 @@ public class DatabaseConnectionTest {
     public static void loadConfig() throws Exception {
         String password = System.getenv(AppConfigLoader.DB_PASSWORD_VARIABLE);
         assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
-        config = AppConfigLoader.load(CONFIG_FILE, DatabaseConnectionTest::readTestEnvironment);
+        config = AppConfigLoader.load(CONFIG_FILE, DatabaseConnectionFactoryTest::readTestEnvironment);
     }
 
     @AfterAll
@@ -47,20 +47,20 @@ public class DatabaseConnectionTest {
 
     @Test
     public void open_ValidCredentials_ReadsThreeRoles() throws Exception {
-        DatabaseConnection databaseConnection = new DatabaseConnection(config);
+        DatabaseConnectionFactory connectionFactory = new DatabaseConnectionFactory(config);
 
-        String roleCount = querySingleValue(databaseConnection, SQL_COUNT_ROLES, COUNT_COLUMN);
+        String roleCount = querySingleValue(connectionFactory, SQL_COUNT_ROLES, COUNT_COLUMN);
 
         assertEquals(EXPECTED_ROLE_COUNT, roleCount);
     }
 
     @Test
     public void open_ValidCredentials_UsesTlsSession() throws Exception {
-        DatabaseConnection databaseConnection = new DatabaseConnection(config);
+        DatabaseConnectionFactory connectionFactory = new DatabaseConnectionFactory(config);
 
-        String tlsVersion = querySingleValue(databaseConnection, SQL_SELECT_TLS_VERSION, STATUS_VALUE_COLUMN);
+        String tlsVersion = querySingleValue(connectionFactory, SQL_SELECT_TLS_VERSION, STATUS_VALUE_COLUMN);
 
-        assertTrue(tlsVersion != null && tlsVersion.startsWith(TLS_PREFIX));
+        assertTrue(String.valueOf(tlsVersion).startsWith(TLS_PREFIX));
     }
 
     private static String readTestEnvironment(String variable) {
@@ -72,9 +72,9 @@ public class DatabaseConnectionTest {
         return value;
     }
 
-    private String querySingleValue(DatabaseConnection databaseConnection, String sql, int column) throws SQLException {
+    private String querySingleValue(DatabaseConnectionFactory connectionFactory, String sql, int column) throws SQLException {
         String value = null;
-        try (Connection connection = databaseConnection.open();
+        try (Connection connection = connectionFactory.open();
              PreparedStatement statement = connection.prepareStatement(sql);
              ResultSet resultSet = statement.executeQuery()) {
             if (resultSet.next()) {
