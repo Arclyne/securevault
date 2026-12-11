@@ -27,6 +27,10 @@ public final class AuditLogRepository {
     private static final String SQL_FIND_ALL_ENTRIES =
             "SELECT id, fecha, usuario, ip_origen, accion, resultado, detalle, hash_anterior, hash_actual "
                     + "FROM bitacora_seguridad ORDER BY id";
+    private static final String SQL_FIND_LATEST_ENTRIES =
+            "SELECT id, fecha, usuario, ip_origen, accion, resultado, detalle, hash_anterior, hash_actual "
+                    + "FROM bitacora_seguridad ORDER BY id DESC LIMIT ?";
+    private static final int LIMIT_PARAMETER = 1;
     private static final String UTC_ZONE = "UTC";
     private static final int TIMESTAMP_PARAMETER = 1;
     private static final int USER_PARAMETER = 2;
@@ -99,6 +103,21 @@ public final class AuditLogRepository {
              ResultSet rows = statement.executeQuery()) {
             while (rows.next()) {
                 records.add(readRecord(rows));
+            }
+        }
+
+        return records;
+    }
+
+    public List<AuditLogRecord> findLatest(int limit) throws SQLException {
+        List<AuditLogRecord> records = new ArrayList<>();
+        try (Connection connection = connectionFactory.open();
+             PreparedStatement statement = connection.prepareStatement(SQL_FIND_LATEST_ENTRIES)) {
+            statement.setInt(LIMIT_PARAMETER, limit);
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    records.add(readRecord(rows));
+                }
             }
         }
 

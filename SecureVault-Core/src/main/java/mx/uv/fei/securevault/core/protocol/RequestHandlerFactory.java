@@ -28,7 +28,8 @@ public final class RequestHandlerFactory {
     private RequestHandlerFactory() {
     }
 
-    public static RequestHandler create(AppConfig config, Clock clock, AuditTrail auditTrail) {
+    public static RequestHandler create(AppConfig config, Clock clock, AuditServices audit) {
+        AuditTrail auditTrail = audit.getTrail();
         ProxyAuthenticator proxyAuthenticator = new ProxyAuthenticator(config.getProxyAccessKeyId(),
                 new MessageAuthenticator(config.getProxyKey()));
         ReplayGuard replayGuard = new ReplayGuard(clock, config.getProxyMaxClockSkewSeconds(),
@@ -53,6 +54,7 @@ public final class RequestHandlerFactory {
                 new TotpConfirmation(users, new SecondFactor(cipher, new TotpVerifier()), clock), revocations);
         handlers.put(Action.DECIDE_ORDER, new DecideOrderHandler(clock, new OrderDecider(connectionFactory, cipher,
                 verifier), confirmationStep, auditTrail));
+        handlers.put(Action.LIST_AUDIT_LOG, new ListAuditLogHandler(audit.getViewer(), auditTrail));
 
         return new RequestHandler(proxyAuthenticator, replayGuard, sessionGate, new RequestDispatcher(handlers),
                 traceIdGenerator, auditTrail);

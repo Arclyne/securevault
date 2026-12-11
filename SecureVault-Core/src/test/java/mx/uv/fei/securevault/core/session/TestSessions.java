@@ -19,6 +19,10 @@ public final class TestSessions {
             Username.of(InMemoryCredentialStore.ACTIVE_USER), Role.OPERATOR);
     public static final AccountSummary AUTHORIZER = new AccountSummary(InMemoryCredentialStore.AUTHORIZER_ID,
             Username.of(InMemoryCredentialStore.AUTHORIZER), Role.AUTHORIZER);
+    public static final long AUDITOR_ID = 7L;
+    public static final String AUDITOR_NAME = "auditor1";
+    public static final AccountSummary AUDITOR = new AccountSummary(AUDITOR_ID, Username.of(AUDITOR_NAME),
+            Role.AUDITOR);
 
     private TestSessions() {
     }
@@ -30,6 +34,11 @@ public final class TestSessions {
     public static SessionClaims authorizerClaims(Instant issuedAt) {
         return new SessionClaims(InMemoryCredentialStore.AUTHORIZER_ID, AUTHORIZER.getUsername(), Role.AUTHORIZER,
                 UUID.randomUUID().toString(), issuedAt, issuedAt.plus(TokenCodec.LIFETIME));
+    }
+
+    public static SessionClaims auditorClaims(Instant issuedAt) {
+        return new SessionClaims(AUDITOR_ID, AUDITOR.getUsername(), Role.AUDITOR, UUID.randomUUID().toString(),
+                issuedAt, issuedAt.plus(TokenCodec.LIFETIME));
     }
 
     public static SessionClaims operatorClaims(Instant issuedAt) {

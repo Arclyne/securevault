@@ -57,6 +57,9 @@ public class AuditLogTest {
             "reason=BAD_TOTP folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d traceId=0A1B2C3D";
     private static final String BAD_TOTP_REASON = "BAD_TOTP";
 
+    private static final int VIEW_LIMIT = 200;
+    private static final String VIEW_LIMIT_DETAIL = "limit=200";
+
     private RecordingAuditAppender appender;
     private AuditLog auditLog;
     private SessionClaims session;
@@ -156,6 +159,41 @@ public class AuditLogTest {
         attemptDecision(write);
 
         assertEquals(NO_ENTRIES, appender.entryCount());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_UsesAuditLogViewedAction() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(AuditAction.AUDIT_LOG_VIEWED.getDatabaseValue(), appender.onlyEntry().getAction());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsViewer() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(Optional.of(USER), appender.onlyEntry().getUser());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsSourceIp() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(TestAuditEntries.SOURCE_IP, appender.onlyEntry().getSourceIp());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsSuccess() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(AuditResult.SUCCESS.getDatabaseValue(), appender.onlyEntry().getResult());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsLimit() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(VIEW_LIMIT_DETAIL, appender.onlyEntry().getDetail());
     }
 
     @Test

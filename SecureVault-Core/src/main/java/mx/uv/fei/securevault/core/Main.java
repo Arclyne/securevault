@@ -17,6 +17,7 @@ import mx.uv.fei.securevault.core.config.ConfigException;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.network.CoreServer;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
+import mx.uv.fei.securevault.core.protocol.AuditServices;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -91,7 +92,8 @@ public final class Main {
         CoreServer server;
         try {
             checkDatabase(config);
-            server = CoreServer.open(config, prepareAuditLog(config));
+            server = CoreServer.open(config, new AuditServices(prepareAuditLog(config),
+                    AuditLogFactory.createViewer(config)));
         } finally {
             config.getKeystorePassword().wipe();
         }

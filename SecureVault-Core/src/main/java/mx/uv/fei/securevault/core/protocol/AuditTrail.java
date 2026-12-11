@@ -32,5 +32,7 @@ public interface AuditTrail {
 
     void decisionRejected(String sourceIp, DecisionRejection rejection, String traceId) throws AuditFailureException;
 
+    void auditLogViewed(String sourceIp, SessionClaims session, int limit) throws AuditFailureException;
+
     void orderTampered(String sourceIp, TamperingReport report, String traceId) throws AuditFailureException;
 }
