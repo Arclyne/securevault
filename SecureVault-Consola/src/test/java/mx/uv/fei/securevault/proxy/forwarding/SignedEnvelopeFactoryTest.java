@@ -21,7 +21,8 @@ class SignedEnvelopeFactoryTest {
     private static final long EPOCH_SECONDS = 1765458000L;
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.ofEpochSecond(EPOCH_SECONDS, 999_000_000L),
             ZoneOffset.UTC);
-    private static final String BODY = "{\"action\":\"PING\",\"doc\":\"QUJD==\"}";
+    private static final String PADDED_VALUE = "QUJD==";
+    private static final String BODY = "{\"action\":\"PING\",\"doc\":\"" + PADDED_VALUE + "\"}";
     private static final String CLIENT_IP = "192.168.1.30";
     private static final int LARGE_LIMIT = 1024 * 1024;
 
@@ -29,16 +30,16 @@ class SignedEnvelopeFactoryTest {
     void createFrame_ValidBody_EndsWithLineFeed() throws GeneralSecurityException, EnvelopeTooLargeException {
         byte[] frame = factory(LARGE_LIMIT).createFrame(BODY, CLIENT_IP);
 
-        assertEquals('\n', frame[frame.length - 1]);
+        assertEquals(FrameFormat.LINE_FEED, frame[frame.length - 1]);
     }
 
     @Test
     void createFrame_ValidBody_SignsKeyTimestampNonceAndBody()
             throws GeneralSecurityException, EnvelopeTooLargeException {
-        JsonObject envelope = parse(factory(LARGE_LIMIT).createFrame(BODY, CLIENT_IP));
+        String expected = TestCoreKeys.signature(String.join(SignedEnvelopeFactory.SIGNED_CONTENT_SEPARATOR,
+                TestCoreKeys.KEY_ID, String.valueOf(EPOCH_SECONDS), TestCoreKeys.NONCE, BODY));
 
-        String expected = TestCoreKeys.signature(String.join("\n", TestCoreKeys.KEY_ID,
-                String.valueOf(EPOCH_SECONDS), TestCoreKeys.NONCE, BODY));
+        JsonObject envelope = parse(factory(LARGE_LIMIT).createFrame(BODY, CLIENT_IP));
 
         assertEquals(expected, envelope.get(SignedEnvelopeFactory.SIGNATURE_FIELD).getAsString());
     }
@@ -62,7 +63,7 @@ class SignedEnvelopeFactoryTest {
             throws GeneralSecurityException, EnvelopeTooLargeException {
         String line = new String(factory(LARGE_LIMIT).createFrame(BODY, CLIENT_IP), StandardCharsets.UTF_8);
 
-        assertTrue(line.contains("QUJD=="));
+        assertTrue(line.contains(PADDED_VALUE));
     }
 
     @Test
@@ -95,6 +96,20 @@ class SignedEnvelopeFactoryTest {
         SignedEnvelopeFactory factory = factory(lineBytes - 1);
 
         assertThrows(EnvelopeTooLargeException.class, () -> factory.createFrame(BODY, CLIENT_IP));
+    }
+
+    @Test
+    void createFrame_NullBody_ThrowsIllegalArgumentException() {
+        SignedEnvelopeFactory factory = factory(LARGE_LIMIT);
+
+        assertThrows(IllegalArgumentException.class, () -> factory.createFrame(null, CLIENT_IP));
+    }
+
+    @Test
+    void createFrame_NullClientIp_ThrowsIllegalArgumentException() {
+        SignedEnvelopeFactory factory = factory(LARGE_LIMIT);
+
+        assertThrows(IllegalArgumentException.class, () -> factory.createFrame(BODY, null));
     }
 
     private SignedEnvelopeFactory factory(int maxEnvelopeBytes) {

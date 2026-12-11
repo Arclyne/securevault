@@ -14,9 +14,7 @@ import java.nio.charset.StandardCharsets;
 public final class ResponseLineReader {
 
     private static final int END_OF_STREAM = -1;
-    private static final int LINE_FEED = '\n';
     private static final String TOO_LONG_MESSAGE = "Core response exceeds ";
-    private static final String BYTES_SUFFIX = " bytes";
     private static final String TRUNCATED_MESSAGE = "Core closed the connection before a full response";
     private static final String INVALID_UTF8_MESSAGE = "Core response is not valid UTF-8";
 
@@ -29,12 +27,12 @@ public final class ResponseLineReader {
     public String read(InputStream input) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         int currentByte = input.read();
-        while (currentByte != END_OF_STREAM && currentByte != LINE_FEED) {
+        while (currentByte != END_OF_STREAM && currentByte != FrameFormat.LINE_FEED) {
             requireRoom(buffer);
             buffer.write(currentByte);
             currentByte = input.read();
         }
-        if (currentByte != LINE_FEED) {
+        if (currentByte != FrameFormat.LINE_FEED) {
             throw new EOFException(TRUNCATED_MESSAGE);
         }
 
@@ -43,7 +41,7 @@ public final class ResponseLineReader {
 
     private void requireRoom(ByteArrayOutputStream buffer) throws IOException {
         if (buffer.size() >= maxResponseBytes) {
-            throw new IOException(TOO_LONG_MESSAGE + maxResponseBytes + BYTES_SUFFIX);
+            throw new IOException(TOO_LONG_MESSAGE + maxResponseBytes + FrameFormat.BYTES_SUFFIX);
         }
     }
 

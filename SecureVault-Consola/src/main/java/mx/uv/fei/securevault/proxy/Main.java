@@ -18,9 +18,10 @@ public final class Main {
     private static final String DEFAULT_CONFIG_FILE = "config.properties";
     private static final int EXIT_INVALID_CONFIG = 1;
     private static final int EXIT_TLS_UNAVAILABLE = 3;
-    private static final String INVALID_CONFIG_LOG = "Invalid configuration: {}";
-    private static final String TLS_UNAVAILABLE_LOG = "Could not prepare TLS towards the Core: {}";
-    private static final String FORWARDING_READY_LOG = "Forwarding to the Core at {}:{} is ready";
+    private static final String INVALID_CONFIG_LOG = "Invalid configuration";
+    private static final String TLS_UNAVAILABLE_LOG = "Could not prepare TLS towards the Core";
+    private static final String CONFIGURATION_LOADED_LOG =
+            "Configuration and trust store loaded; Core expected at {}:{} (not contacted yet)";
 
     private Main() {
     }
@@ -30,12 +31,12 @@ public final class Main {
         try {
             ProxyConfig config = ProxyConfigLoader.load(configPath);
             CoreForwarderFactory.create(config);
-            log.info(FORWARDING_READY_LOG, config.getCoreHost(), config.getCorePort());
+            log.info(CONFIGURATION_LOADED_LOG, config.getCoreHost(), config.getCorePort());
         } catch (ConfigException e) {
-            log.error(INVALID_CONFIG_LOG, e.getMessage());
+            log.error(INVALID_CONFIG_LOG, e);
             System.exit(EXIT_INVALID_CONFIG);
         } catch (IOException | GeneralSecurityException e) {
-            log.error(TLS_UNAVAILABLE_LOG, e.getMessage());
+            log.error(TLS_UNAVAILABLE_LOG, e);
             System.exit(EXIT_TLS_UNAVAILABLE);
         }
     }

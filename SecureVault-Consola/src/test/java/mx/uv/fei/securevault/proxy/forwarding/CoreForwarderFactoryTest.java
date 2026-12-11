@@ -1,0 +1,60 @@
+package mx.uv.fei.securevault.proxy.forwarding;
+
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+
+import mx.uv.fei.securevault.proxy.config.ProxyConfig;
+import mx.uv.fei.securevault.proxy.security.Secret;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+
+class CoreForwarderFactoryTest {
+
+    private static final String CORE_HOST = "127.0.0.1";
+    private static final int CORE_PORT = 9443;
+    private static final int TIMEOUT_MILLIS = 1000;
+    private static final int MAX_BYTES = 1024;
+
+    @TempDir
+    Path folder;
+
+    @Test
+    void create_ValidTrustStore_WipesTrustStorePassword()
+            throws IOException, InterruptedException, GeneralSecurityException {
+        Path keystore = TestKeystore.generate(folder, "core.p12");
+        Path trustStore = TestKeystore.exportTrustStore(keystore, folder.resolve("trust.p12"));
+        ProxyConfig config = config(trustStore);
+
+        CoreForwarderFactory.create(config);
+
+        assertArrayEquals(new char[TestKeystore.PASSWORD.length()], config.getTrustStorePassword().copyValue());
+    }
+
+    @Test
+    void create_MissingTrustStore_WipesTrustStorePassword() {
+        ProxyConfig config = config(folder.resolve("missing.p12"));
+
+        createIgnoringFailure(config);
+
+        assertArrayEquals(new char[TestKeystore.PASSWORD.length()], config.getTrustStorePassword().copyValue());
+    }
+
+    private void createIgnoringFailure(ProxyConfig config) {
+        try {
+            CoreForwarderFactory.create(config);
+        } catch (IOException | GeneralSecurityException e) {
+            folder.toFile().deleteOnExit();
+        }
+    }
+
+    private ProxyConfig config(Path trustStore) {
+        return new ProxyConfig(CORE_HOST, CORE_PORT, trustStore.toString(),
+                new Secret(TestKeystore.PASSWORD.toCharArray()), TIMEOUT_MILLIS, TIMEOUT_MILLIS, MAX_BYTES, MAX_BYTES,
+                TestCoreKeys.KEY_ID, TestCoreKeys.key());
+    }
+}

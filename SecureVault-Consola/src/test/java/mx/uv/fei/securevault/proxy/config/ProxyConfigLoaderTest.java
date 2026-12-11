@@ -14,6 +14,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,8 @@ class ProxyConfigLoaderTest {
     private static final String CORE_HOST = "192.168.1.20";
     private static final String CORE_PORT = "9443";
     private static final String FILE_NAME = "config.properties";
+    private static final int RESPONSE_TIMEOUT_SECONDS = 12;
+    private static final String TRUST_STORE_PASSWORD = "trust-password";
 
     @TempDir
     Path folder;
@@ -45,7 +48,7 @@ class ProxyConfigLoaderTest {
         properties.setProperty(ProxyConfigLoader.ACCESS_KEY_ID_KEY, "proxy-01");
         environment = new HashMap<>();
         environment.put(ProxyConfigLoader.PROXY_KEY_VARIABLE, ENCODED_KEY);
-        environment.put(ProxyConfigLoader.TRUST_STORE_PASSWORD_VARIABLE, "trust-password");
+        environment.put(ProxyConfigLoader.TRUST_STORE_PASSWORD_VARIABLE, TRUST_STORE_PASSWORD);
     }
 
     @Test
@@ -73,7 +76,7 @@ class ProxyConfigLoaderTest {
     void load_ValidFile_ReadsTrustStorePassword() throws IOException, ConfigException {
         ProxyConfig config = load();
 
-        assertArrayEquals("trust-password".toCharArray(), config.getTrustStorePassword().copyValue());
+        assertArrayEquals(TRUST_STORE_PASSWORD.toCharArray(), config.getTrustStorePassword().copyValue());
     }
 
     @Test
@@ -87,16 +90,17 @@ class ProxyConfigLoaderTest {
     void load_NoConnectTimeout_UsesDefaultMillis() throws IOException, ConfigException {
         ProxyConfig config = load();
 
-        assertEquals(5000, config.getConnectTimeoutMillis());
+        assertEquals(TimeUnit.SECONDS.toMillis(ProxyConfigLoader.DEFAULT_CONNECT_TIMEOUT_SECONDS),
+                config.getConnectTimeoutMillis());
     }
 
     @Test
     void load_ResponseTimeoutSet_ConvertsToMillis() throws IOException, ConfigException {
-        properties.setProperty(ProxyConfigLoader.CORE_RESPONSE_TIMEOUT_KEY, "12");
+        properties.setProperty(ProxyConfigLoader.CORE_RESPONSE_TIMEOUT_KEY, String.valueOf(RESPONSE_TIMEOUT_SECONDS));
 
         ProxyConfig config = load();
 
-        assertEquals(12000, config.getResponseTimeoutMillis());
+        assertEquals(TimeUnit.SECONDS.toMillis(RESPONSE_TIMEOUT_SECONDS), config.getResponseTimeoutMillis());
     }
 
     @Test
@@ -144,7 +148,8 @@ class ProxyConfigLoaderTest {
 
     @Test
     void load_TimeoutAboveMaximum_ThrowsConfigException() {
-        properties.setProperty(ProxyConfigLoader.CORE_CONNECT_TIMEOUT_KEY, "301");
+        properties.setProperty(ProxyConfigLoader.CORE_CONNECT_TIMEOUT_KEY,
+                String.valueOf(ProxyConfigLoader.MAXIMUM_TIMEOUT_SECONDS + 1));
 
         assertThrows(ConfigException.class, this::load);
     }

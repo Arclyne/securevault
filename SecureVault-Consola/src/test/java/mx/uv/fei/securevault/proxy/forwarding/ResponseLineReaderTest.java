@@ -16,17 +16,19 @@ import org.junit.jupiter.api.Test;
 class ResponseLineReaderTest {
 
     private static final String RESPONSE = "{\"status\":\"OK\"}";
+    private static final int LIMIT = 64;
+    private static final String LINE_END = FrameFormat.LINE_END;
 
     @Test
     void read_LineWithFeed_ReturnsLineWithoutFeed() throws IOException {
-        String line = new ResponseLineReader(64).read(input(RESPONSE + "\n"));
+        String line = new ResponseLineReader(LIMIT).read(input(RESPONSE + LINE_END));
 
         assertEquals(RESPONSE, line);
     }
 
     @Test
     void read_LineAtLimit_ReturnsLine() throws IOException {
-        String line = new ResponseLineReader(RESPONSE.length()).read(input(RESPONSE + "\n"));
+        String line = new ResponseLineReader(RESPONSE.length()).read(input(RESPONSE + LINE_END));
 
         assertEquals(RESPONSE, line);
     }
@@ -35,27 +37,27 @@ class ResponseLineReaderTest {
     void read_LineAboveLimit_ThrowsIOException() {
         ResponseLineReader reader = new ResponseLineReader(RESPONSE.length() - 1);
 
-        assertThrows(IOException.class, () -> reader.read(input(RESPONSE + "\n")));
+        assertThrows(IOException.class, () -> reader.read(input(RESPONSE + LINE_END)));
     }
 
     @Test
     void read_StreamEndsWithoutFeed_ThrowsEOFException() {
-        ResponseLineReader reader = new ResponseLineReader(64);
+        ResponseLineReader reader = new ResponseLineReader(LIMIT);
 
         assertThrows(EOFException.class, () -> reader.read(input(RESPONSE)));
     }
 
     @Test
     void read_EmptyStream_ThrowsEOFException() {
-        ResponseLineReader reader = new ResponseLineReader(64);
+        ResponseLineReader reader = new ResponseLineReader(LIMIT);
 
         assertThrows(EOFException.class, () -> reader.read(input("")));
     }
 
     @Test
     void read_InvalidUtf8_ThrowsIOException() {
-        ResponseLineReader reader = new ResponseLineReader(64);
-        InputStream invalid = new ByteArrayInputStream(new byte[] {(byte) 0xC3, (byte) 0x28, '\n'});
+        ResponseLineReader reader = new ResponseLineReader(LIMIT);
+        InputStream invalid = new ByteArrayInputStream(new byte[] {(byte) 0xC3, (byte) 0x28, FrameFormat.LINE_FEED});
 
         assertThrows(IOException.class, () -> reader.read(invalid));
     }

@@ -8,20 +8,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
-import java.net.SocketTimeoutException;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
-import java.util.Arrays;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
 
-import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.proxy.security.Secret;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -34,9 +37,11 @@ class CoreForwarderTest {
     private static final String BODY = "{\"action\":\"PING\"}";
     private static final String CORE_RESPONSE = "{\"status\":\"OK\",\"data\":{}}";
     private static final String CLIENT_IP = "192.168.1.30";
+    private static final long EPOCH_SECONDS = 1765458000L;
     private static final int CONNECT_TIMEOUT_MILLIS = 2000;
     private static final int RESPONSE_TIMEOUT_MILLIS = 3000;
     private static final int SHORT_RESPONSE_TIMEOUT_MILLIS = 300;
+    private static final int GUARD_SECONDS = 10;
     private static final int MAX_BYTES = 1024 * 1024;
     private static final Pattern CORE_NONCE_FORMAT = Pattern.compile("^[A-Za-z0-9-]{16,64}$");
 
@@ -44,17 +49,28 @@ class CoreForwarderTest {
     Path folder;
 
     private Path keystorePath;
+    private Path trustStorePath;
+    private ScheduledExecutorService scheduler;
 
     @BeforeEach
-    void setUp() throws IOException, InterruptedException {
+    void setUp() throws IOException, InterruptedException, GeneralSecurityException {
         keystorePath = TestKeystore.generate(folder, "core.p12");
+        trustStorePath = TestKeystore.exportTrustStore(keystorePath, folder.resolve("core-trust.p12"));
+        scheduler = Executors.newSingleThreadScheduledExecutor();
+    }
+
+    @AfterEach
+    void tearDown() {
+        scheduler.shutdownNow();
     }
 
     @Test
     void forward_CoreAnswers_ReturnsCoreResponse()
             throws IOException, GeneralSecurityException, EnvelopeTooLargeException {
         try (FakeCore core = FakeCore.answering(keystorePath, CORE_RESPONSE)) {
-            String response = forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS).forward(BODY, CLIENT_IP);
+            CoreForwarder forwarder = forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS);
+
+            String response = forwarder.forward(BODY, CLIENT_IP);
 
             assertEquals(CORE_RESPONSE, response);
         }
@@ -64,13 +80,13 @@ class CoreForwarderTest {
     void forward_ValidBody_CoreReceivesValidSignature()
             throws IOException, GeneralSecurityException, EnvelopeTooLargeException, InterruptedException {
         try (FakeCore core = FakeCore.answering(keystorePath, CORE_RESPONSE)) {
-            forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS).forward(BODY, CLIENT_IP);
-            JsonObject envelope = JsonParser.parseString(core.receivedLine()).getAsJsonObject();
+            CoreForwarder forwarder = fixedForwarder(core.port());
+            String expected = TestCoreKeys.signature(String.join(SignedEnvelopeFactory.SIGNED_CONTENT_SEPARATOR,
+                    TestCoreKeys.KEY_ID, String.valueOf(EPOCH_SECONDS), TestCoreKeys.NONCE, BODY));
 
-            String expected = TestCoreKeys.signature(String.join("\n", text(envelope, "keyId"),
-                    text(envelope, "timestamp"), text(envelope, "nonce"), text(envelope, "body")));
+            forwarder.forward(BODY, CLIENT_IP);
 
-            assertEquals(expected, text(envelope, "hmac"));
+            assertEquals(expected, receivedField(core, SignedEnvelopeFactory.SIGNATURE_FIELD));
         }
     }
 
@@ -78,37 +94,61 @@ class CoreForwarderTest {
     void forward_RandomNonce_MatchesCoreNonceFormat()
             throws IOException, GeneralSecurityException, EnvelopeTooLargeException, InterruptedException {
         try (FakeCore core = FakeCore.answering(keystorePath, CORE_RESPONSE)) {
-            forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS).forward(BODY, CLIENT_IP);
-            JsonObject envelope = JsonParser.parseString(core.receivedLine()).getAsJsonObject();
+            CoreForwarder forwarder = forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS);
 
-            assertTrue(CORE_NONCE_FORMAT.matcher(text(envelope, "nonce")).matches());
+            forwarder.forward(BODY, CLIENT_IP);
+
+            assertTrue(CORE_NONCE_FORMAT.matcher(receivedField(core, SignedEnvelopeFactory.NONCE_FIELD)).matches());
         }
     }
 
     @Test
-    void forward_CoreAnswers_NegotiatesTls12OrNewer()
+    void forward_CoreAnswers_NegotiatesAllowedProtocol()
             throws IOException, GeneralSecurityException, EnvelopeTooLargeException, InterruptedException {
         try (FakeCore core = FakeCore.answering(keystorePath, CORE_RESPONSE)) {
-            forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS).forward(BODY, CLIENT_IP);
+            CoreForwarder forwarder = forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS);
 
-            assertTrue(Arrays.asList("TLSv1.3", "TLSv1.2").contains(core.negotiatedProtocol()));
+            forwarder.forward(BODY, CLIENT_IP);
+
+            assertTrue(TlsPolicy.ALLOWED_PROTOCOLS.contains(core.negotiatedProtocol()));
         }
     }
 
     @Test
-    @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
-    void forward_CoreNeverAnswers_ThrowsSocketTimeoutException() throws IOException, GeneralSecurityException {
+    void forward_CoreAnswers_NegotiatesGcmCipherSuite()
+            throws IOException, GeneralSecurityException, EnvelopeTooLargeException, InterruptedException {
+        try (FakeCore core = FakeCore.answering(keystorePath, CORE_RESPONSE)) {
+            CoreForwarder forwarder = forwarder(core.port(), RESPONSE_TIMEOUT_MILLIS);
+
+            forwarder.forward(BODY, CLIENT_IP);
+
+            assertTrue(TlsPolicy.ALLOWED_CIPHER_SUITES.contains(core.negotiatedCipherSuite()));
+        }
+    }
+
+    @Test
+    @Timeout(value = GUARD_SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void forward_CoreNeverAnswers_ThrowsIOException() throws IOException, GeneralSecurityException {
         try (FakeCore core = FakeCore.silent(keystorePath)) {
             CoreForwarder forwarder = forwarder(core.port(), SHORT_RESPONSE_TIMEOUT_MILLIS);
 
-            assertThrows(SocketTimeoutException.class, () -> forwarder.forward(BODY, CLIENT_IP));
+            assertThrows(IOException.class, () -> forwarder.forward(BODY, CLIENT_IP));
+        }
+    }
+
+    @Test
+    @Timeout(value = GUARD_SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    void forward_CoreTricklesBytes_ThrowsIOExceptionAtDeadline() throws IOException, GeneralSecurityException {
+        try (FakeCore core = FakeCore.trickling(keystorePath)) {
+            CoreForwarder forwarder = forwarder(core.port(), SHORT_RESPONSE_TIMEOUT_MILLIS);
+
+            assertThrows(IOException.class, () -> forwarder.forward(BODY, CLIENT_IP));
         }
     }
 
     @Test
     void forward_CoreUnreachable_ThrowsIOException() throws IOException, GeneralSecurityException {
-        int closedPort = freePort();
-        CoreForwarder forwarder = forwarder(closedPort, RESPONSE_TIMEOUT_MILLIS);
+        CoreForwarder forwarder = forwarder(freePort(), RESPONSE_TIMEOUT_MILLIS);
 
         assertThrows(IOException.class, () -> forwarder.forward(BODY, CLIENT_IP));
     }
@@ -126,30 +166,51 @@ class CoreForwarderTest {
 
     @Test
     void forward_EnvelopeAboveLimit_ThrowsEnvelopeTooLargeException() throws IOException, GeneralSecurityException {
-        CoreForwarder forwarder = forwarder(freePort(), RESPONSE_TIMEOUT_MILLIS, BODY.length());
+        CoreForwarder forwarder = forwarder(freePort(),
+                envelopeFactory(Clock.systemUTC(), randomNonce(), BODY.length()));
 
         assertThrows(EnvelopeTooLargeException.class, () -> forwarder.forward(BODY, CLIENT_IP));
     }
 
     private CoreForwarder forwarder(int port, int responseTimeoutMillis)
             throws IOException, GeneralSecurityException {
-        return forwarder(port, responseTimeoutMillis, MAX_BYTES);
+        return build(port, envelopeFactory(Clock.systemUTC(), randomNonce(), MAX_BYTES), responseTimeoutMillis);
     }
 
-    private CoreForwarder forwarder(int port, int responseTimeoutMillis, int maxEnvelopeBytes)
+    private CoreForwarder forwarder(int port, SignedEnvelopeFactory envelopeFactory)
             throws IOException, GeneralSecurityException {
-        SSLContext context = CoreSocketFactory.createContext(keystorePath,
-                new Secret(TestKeystore.PASSWORD.toCharArray()));
+        return build(port, envelopeFactory, RESPONSE_TIMEOUT_MILLIS);
+    }
+
+    private CoreForwarder fixedForwarder(int port) throws IOException, GeneralSecurityException {
+        Clock fixedClock = Clock.fixed(Instant.ofEpochSecond(EPOCH_SECONDS), ZoneOffset.UTC);
+
+        return forwarder(port, envelopeFactory(fixedClock, () -> TestCoreKeys.NONCE, MAX_BYTES));
+    }
+
+    private SignedEnvelopeFactory envelopeFactory(Clock clock, Supplier<String> nonceSupplier,
+                                                  int maxEnvelopeBytes) {
+        return new SignedEnvelopeFactory(TestCoreKeys.KEY_ID, TestCoreKeys.signer(), clock, nonceSupplier,
+                maxEnvelopeBytes);
+    }
+
+    private CoreForwarder build(int port, SignedEnvelopeFactory envelopeFactory, int responseTimeoutMillis)
+            throws IOException, GeneralSecurityException {
+        SSLContext context = CoreSocketFactory.createContext(TrustStoreLoader.load(trustStorePath,
+                new Secret(TestKeystore.PASSWORD.toCharArray())));
         CoreSocketFactory socketFactory = new CoreSocketFactory(context, new InetSocketAddress(LOOPBACK, port),
                 CONNECT_TIMEOUT_MILLIS, responseTimeoutMillis);
-        SignedEnvelopeFactory envelopeFactory = new SignedEnvelopeFactory(TestCoreKeys.KEY_ID,
-                TestCoreKeys.signer(), Clock.systemUTC(), () -> UUID.randomUUID().toString(), maxEnvelopeBytes);
 
-        return new CoreForwarder(envelopeFactory, socketFactory, new ResponseLineReader(MAX_BYTES));
+        return new CoreForwarder(envelopeFactory, socketFactory, new ResponseLineReader(MAX_BYTES),
+                new RequestDeadline(scheduler, responseTimeoutMillis));
     }
 
-    private String text(JsonObject envelope, String field) {
-        return envelope.get(field).getAsString();
+    private Supplier<String> randomNonce() {
+        return () -> UUID.randomUUID().toString();
+    }
+
+    private String receivedField(FakeCore core, String field) throws InterruptedException {
+        return JsonParser.parseString(core.receivedLine()).getAsJsonObject().get(field).getAsString();
     }
 
     private int freePort() throws IOException {

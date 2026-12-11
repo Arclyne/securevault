@@ -5,9 +5,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 
 
 final class TestKeystore {
@@ -40,6 +43,28 @@ final class TestKeystore {
         assumeTrue(process.waitFor() == KEYTOOL_SUCCESS, "keytool no pudo generar el keystore de prueba");
 
         return keystorePath;
+    }
+
+    static Path exportTrustStore(Path keystorePath, Path trustStorePath)
+            throws IOException, GeneralSecurityException {
+        KeyStore keyStore = read(keystorePath);
+        KeyStore trustStore = KeyStore.getInstance(TYPE);
+        trustStore.load(null, null);
+        trustStore.setCertificateEntry(KEY_ALIAS, keyStore.getCertificate(KEY_ALIAS));
+        try (OutputStream output = Files.newOutputStream(trustStorePath)) {
+            trustStore.store(output, PASSWORD.toCharArray());
+        }
+
+        return trustStorePath;
+    }
+
+    static KeyStore read(Path storePath) throws IOException, GeneralSecurityException {
+        KeyStore store = KeyStore.getInstance(TYPE);
+        try (InputStream input = Files.newInputStream(storePath)) {
+            store.load(input, PASSWORD.toCharArray());
+        }
+
+        return store;
     }
 
     private static Path findKeytool() {

@@ -21,11 +21,11 @@ public final class SignedEnvelopeFactory {
     public static final String BODY_FIELD = "body";
     public static final String SIGNATURE_FIELD = "hmac";
     public static final String CLIENT_IP_FIELD = "clientIp";
-    public static final String SIGNED_CONTENT_SEPARATOR = "\n";
-    private static final String LINE_END = "\n";
+    public static final String SIGNED_CONTENT_SEPARATOR = FrameFormat.LINE_END;
     private static final String TOO_LARGE_MESSAGE = "Signed envelope exceeds ";
-    private static final String BYTES_SUFFIX = " bytes";
     private static final long MILLIS_PER_SECOND = 1000L;
+    private static final String MISSING_BODY_MESSAGE = "Body is required";
+    private static final String MISSING_CLIENT_IP_MESSAGE = "Client IP is required";
 
     private final String accessKeyId;
     private final MessageSigner signer;
@@ -46,6 +46,12 @@ public final class SignedEnvelopeFactory {
 
     public byte[] createFrame(String body, String clientIp)
             throws GeneralSecurityException, EnvelopeTooLargeException {
+        if (body == null) {
+            throw new IllegalArgumentException(MISSING_BODY_MESSAGE);
+        }
+        if (clientIp == null) {
+            throw new IllegalArgumentException(MISSING_CLIENT_IP_MESSAGE);
+        }
         long timestamp = clock.millis() / MILLIS_PER_SECOND;
         String nonce = nonceSupplier.get();
         String signedContent = String.join(SIGNED_CONTENT_SEPARATOR, accessKeyId, String.valueOf(timestamp),
@@ -65,12 +71,12 @@ public final class SignedEnvelopeFactory {
 
     private void requireWithinLimit(byte[] line) throws EnvelopeTooLargeException {
         if (line.length > maxEnvelopeBytes) {
-            throw new EnvelopeTooLargeException(TOO_LARGE_MESSAGE + maxEnvelopeBytes + BYTES_SUFFIX);
+            throw new EnvelopeTooLargeException(TOO_LARGE_MESSAGE + maxEnvelopeBytes + FrameFormat.BYTES_SUFFIX);
         }
     }
 
     private byte[] appendLineEnd(byte[] line) {
-        byte[] lineEnd = LINE_END.getBytes(StandardCharsets.UTF_8);
+        byte[] lineEnd = FrameFormat.LINE_END.getBytes(StandardCharsets.UTF_8);
         byte[] frame = new byte[line.length + lineEnd.length];
         System.arraycopy(line, 0, frame, 0, line.length);
         System.arraycopy(lineEnd, 0, frame, line.length, lineEnd.length);
