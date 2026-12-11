@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
+import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -32,9 +33,9 @@ public class DatabaseConnectionTest {
 
     @BeforeAll
     public static void loadConfig() throws Exception {
-        String password = System.getenv(AppConfig.DB_PASSWORD_VARIABLE);
+        String password = System.getenv(AppConfigLoader.DB_PASSWORD_VARIABLE);
         assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
-        config = AppConfig.load(CONFIG_FILE, DatabaseConnectionTest::readTestEnvironment);
+        config = AppConfigLoader.load(CONFIG_FILE, DatabaseConnectionTest::readTestEnvironment);
     }
 
     @AfterAll
@@ -64,7 +65,7 @@ public class DatabaseConnectionTest {
 
     private static String readTestEnvironment(String variable) {
         String value = System.getenv(variable);
-        if (value == null && AppConfig.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
+        if (value == null && AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE.equals(variable)) {
             value = UNUSED_KEYSTORE_PASSWORD;
         }
 

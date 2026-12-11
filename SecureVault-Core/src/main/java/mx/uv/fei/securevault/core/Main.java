@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
+import mx.uv.fei.securevault.core.config.AppConfigLoader;
 import mx.uv.fei.securevault.core.config.ConfigException;
 import mx.uv.fei.securevault.core.data.DatabaseConnection;
 import mx.uv.fei.securevault.core.network.CoreServer;
@@ -28,7 +29,7 @@ public final class Main {
     public static void main(String[] args) {
         String configPath = args.length > CONFIG_PATH_INDEX ? args[CONFIG_PATH_INDEX] : DEFAULT_CONFIG_FILE;
         try {
-            AppConfig config = AppConfig.load(configPath);
+            AppConfig config = AppConfigLoader.load(configPath);
             checkDatabase(config);
             startServer(config);
         } catch (ConfigException e) {
