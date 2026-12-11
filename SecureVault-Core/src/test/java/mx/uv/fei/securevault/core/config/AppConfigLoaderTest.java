@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
+import mx.uv.fei.securevault.core.protocol.TestProxySigner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +38,10 @@ public class AppConfigLoaderTest {
     private static final String VALID_USER = "securevault_app";
     private static final String DATABASE_PASSWORD = "secret";
     private static final String KEYSTORE_PASSWORD = "keystore-secret";
+    private static final String VALID_ACCESS_KEY_ID = "proxy-01";
+    private static final String INVALID_ACCESS_KEY_ID = "proxy 01";
+    private static final String SHORT_PROXY_KEY = "c2hvcnQta2V5";
+    private static final String NOT_BASE64_PROXY_KEY = "%%%not-base64%%%";
     private static final String EMPTY_VALUE = "";
     private static final String NON_NUMERIC_VALUE = "abc";
     private static final String OUT_OF_RANGE_PORT = "70000";
@@ -187,6 +192,57 @@ public class AppConfigLoaderTest {
     }
 
     @Test
+    public void load_ValidFile_ReadsProxyAccessKeyId() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertEquals(VALID_ACCESS_KEY_ID, config.getProxyAccessKeyId().getValue());
+    }
+
+    @Test
+    public void load_ValidEnvironment_ReadsProxyKey() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        assertArrayEquals(TestProxySigner.key().getEncoded(), config.getProxyKey().getEncoded());
+    }
+
+    @Test
+    public void load_MissingProxyAccessKeyId_ThrowsConfigException() throws Exception {
+        assertInvalidWithout(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY);
+    }
+
+    @Test
+    public void load_InvalidProxyAccessKeyId_ThrowsConfigException() throws Exception {
+        assertInvalidWith(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY, INVALID_ACCESS_KEY_ID);
+    }
+
+    @Test
+    public void load_MissingProxyKeyVariable_ThrowsConfigException() throws Exception {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.remove(AppConfigLoader.PROXY_KEY_VARIABLE);
+
+        assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), variables::get));
+    }
+
+    @Test
+    public void load_ShortProxyKey_ThrowsConfigException() throws Exception {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.put(AppConfigLoader.PROXY_KEY_VARIABLE, SHORT_PROXY_KEY);
+
+        assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), variables::get));
+    }
+
+    @Test
+    public void load_ProxyKeyNotBase64_ThrowsConfigException() throws Exception {
+        Path configFile = writeConfig(validProperties());
+        Map<String, String> variables = validEnvironment();
+        variables.put(AppConfigLoader.PROXY_KEY_VARIABLE, NOT_BASE64_PROXY_KEY);
+
+        assertThrows(ConfigException.class, () -> AppConfigLoader.load(configFile.toString(), variables::get));
+    }
+
+    @Test
     public void load_MissingKeystorePath_ThrowsConfigException() throws Exception {
         assertInvalidWithout(AppConfigLoader.SERVER_KEYSTORE_KEY);
     }
@@ -275,6 +331,7 @@ public class AppConfigLoaderTest {
         properties.put(AppConfigLoader.SERVER_CONNECTION_LIFETIME_KEY, VALID_CONNECTION_LIFETIME);
         properties.put(AppConfigLoader.DB_URL_KEY, VALID_URL);
         properties.put(AppConfigLoader.DB_USER_KEY, VALID_USER);
+        properties.put(AppConfigLoader.PROXY_ACCESS_KEY_ID_KEY, VALID_ACCESS_KEY_ID);
 
         return properties;
     }
@@ -283,6 +340,7 @@ public class AppConfigLoaderTest {
         Map<String, String> variables = new HashMap<>();
         variables.put(AppConfigLoader.DB_PASSWORD_VARIABLE, DATABASE_PASSWORD);
         variables.put(AppConfigLoader.KEYSTORE_PASSWORD_VARIABLE, KEYSTORE_PASSWORD);
+        variables.put(AppConfigLoader.PROXY_KEY_VARIABLE, TestProxySigner.ENCODED_KEY);
 
         return variables;
     }

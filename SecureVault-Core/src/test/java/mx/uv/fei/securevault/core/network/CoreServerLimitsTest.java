@@ -11,7 +11,7 @@ import java.nio.file.Path;
 import javax.net.ssl.SSLSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
-import mx.uv.fei.securevault.core.security.Secret;
+import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -20,19 +20,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 public class CoreServerLimitsTest {
 
-    private static final int EPHEMERAL_PORT = 0;
     private static final int ONE_THREAD = 1;
     private static final int TWO_THREADS = 2;
-    private static final int MAX_LINE_BYTES = 1024;
     private static final int SHORT_TIMEOUT_MILLIS = 1000;
     private static final int LONG_TIMEOUT_MILLIS = 60000;
     private static final int SLOW_BYTE_COUNT = 12;
     private static final long SLOW_BYTE_DELAY_MILLIS = 250L;
     private static final int QUICK_CHECK_MILLIS = 400;
     private static final String SLOW_BYTE = "x";
-    private static final String UNUSED_DATABASE_URL = "jdbc:mysql://127.0.0.1:3306/securevault";
-    private static final String UNUSED_DATABASE_USER = "securevault_app";
-    private static final String UNUSED_DATABASE_PASSWORD = "not-used-in-server-tests";
 
     @TempDir
     static Path folder;
@@ -146,10 +141,12 @@ public class CoreServerLimitsTest {
         return sent;
     }
 
-    private AppConfig configFor(int threadCount, int requestTimeoutMillis, int connectionLifetimeMillis) {
-        return new AppConfig(TestTlsClient.HOST, EPHEMERAL_PORT, keystorePath.toString(),
-                new Secret(TestKeystore.PASSWORD.toCharArray()), threadCount, MAX_LINE_BYTES, requestTimeoutMillis,
-                connectionLifetimeMillis, UNUSED_DATABASE_URL, UNUSED_DATABASE_USER,
-                new Secret(UNUSED_DATABASE_PASSWORD.toCharArray()));
+    private AppConfig configFor(int threadCount, int requestTimeoutMillis, int connectionLifetimeMillis)
+            throws Exception {
+        return new TestAppConfigBuilder().withKeystore(keystorePath, TestKeystore.PASSWORD)
+                .withThreadCount(threadCount)
+                .withRequestTimeoutMillis(requestTimeoutMillis)
+                .withConnectionLifetimeMillis(connectionLifetimeMillis)
+                .build();
     }
 }

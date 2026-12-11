@@ -7,6 +7,7 @@ import java.util.Arrays;
 public final class Secret {
 
     public static final char CLEARED_CHARACTER = '\0';
+    public static final byte CLEARED_BYTE = 0;
 
     private final char[] value;
 
@@ -16,6 +17,10 @@ public final class Secret {
 
     public static void wipe(char[] characters) {
         Arrays.fill(characters, CLEARED_CHARACTER);
+    }
+
+    public static void wipe(byte[] bytes) {
+        Arrays.fill(bytes, CLEARED_BYTE);
     }
 
     public char[] copyValue() {

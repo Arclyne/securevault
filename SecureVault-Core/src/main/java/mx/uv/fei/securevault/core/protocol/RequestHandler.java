@@ -1,67 +1,71 @@
 package mx.uv.fei.securevault.core.protocol;
 
 
-import java.util.Optional;
-
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 
 public final class RequestHandler {
 
-    public static final String ACTION_FIELD = "action";
-    public static final String STATUS_FIELD = "status";
-    public static final String MESSAGE_FIELD = "message";
     public static final String PONG_MESSAGE = "PONG";
-    public static final String INVALID_REQUEST_MESSAGE = "Solicitud inválida";
+    private static final Logger log = LoggerFactory.getLogger(RequestHandler.class);
 
-    public String handle(String requestLine) {
-        boolean isPing = parseAction(requestLine).map(Action.PING::equals).orElse(false);
-        JsonObject response = buildResponse(ResponseStatus.ERROR, INVALID_REQUEST_MESSAGE);
-        if (isPing) {
-            response = buildResponse(ResponseStatus.OK, PONG_MESSAGE);
-        }
+    private final EnvelopeParser envelopeParser = new EnvelopeParser();
+    private final ActionParser actionParser = new ActionParser();
+    private final ResponseFactory responseFactory = new ResponseFactory();
+    private final ProxyAuthenticator proxyAuthenticator;
+    private final TraceIdGenerator traceIdGenerator;
 
-        return response.toString();
+    public RequestHandler(ProxyAuthenticator proxyAuthenticator, TraceIdGenerator traceIdGenerator) {
+        this.proxyAuthenticator = proxyAuthenticator;
+        this.traceIdGenerator = traceIdGenerator;
     }
 
-    public String buildErrorResponse() {
-        return buildResponse(ResponseStatus.ERROR, INVALID_REQUEST_MESSAGE).toString();
-    }
-
-    private Optional<Action> parseAction(String requestLine) {
-        Optional<Action> action;
+    public RequestOutcome handle(String requestLine) {
+        RequestOutcome outcome;
         try {
-            action = readAction(JsonParser.parseString(requestLine));
-        } catch (JsonParseException e) {
-            action = Optional.empty();
+            outcome = RequestOutcome.keepConnection(process(requestLine));
+        } catch (RequestRejectedException e) {
+            outcome = reject(e);
         }
 
-        return action;
+        return outcome;
     }
 
-    private Optional<Action> readAction(JsonElement request) {
-        Optional<Action> action = Optional.empty();
-        if (request.isJsonObject() && hasTextField(request.getAsJsonObject())) {
-            action = Action.fromProtocolValue(request.getAsJsonObject().get(ACTION_FIELD).getAsString());
+    public RequestOutcome rejectInvalidFrame(String detail) {
+        return RequestOutcome.closeConnection(buildRejection(ErrorCategory.INVALID_INPUT, detail));
+    }
+
+    private String process(String requestLine) throws RequestRejectedException {
+        ProxyEnvelope envelope = envelopeParser.parse(requestLine);
+        proxyAuthenticator.authenticate(envelope);
+        Action action = actionParser.parse(envelope.getBody());
+        String message;
+        switch (action) {
+            case PING:
+                message = PONG_MESSAGE;
+                break;
+            default:
+                throw new RequestRejectedException(ErrorCategory.INVALID_INPUT, "Acción sin manejador: " + action);
         }
 
-        return action;
+        return responseFactory.success(message);
     }
 
-    private boolean hasTextField(JsonObject request) {
-        JsonElement field = request.get(ACTION_FIELD);
+    private RequestOutcome reject(RequestRejectedException rejection) {
+        String responseLine = buildRejection(rejection.getCategory(), rejection.getMessage());
+        RequestOutcome outcome = RequestOutcome.keepConnection(responseLine);
+        if (rejection.getCategory() == ErrorCategory.INTEGRITY) {
+            outcome = RequestOutcome.closeConnection(responseLine);
+        }
 
-        return field != null && field.isJsonPrimitive() && field.getAsJsonPrimitive().isString();
+        return outcome;
     }
 
-    private JsonObject buildResponse(ResponseStatus status, String message) {
-        JsonObject response = new JsonObject();
-        response.addProperty(STATUS_FIELD, status.getProtocolValue());
-        response.addProperty(MESSAGE_FIELD, message);
+    private String buildRejection(ErrorCategory category, String detail) {
+        String traceId = traceIdGenerator.next();
+        log.warn("[{}] {} ({})", traceId, detail, category);
 
-        return response;
+        return responseFactory.error(category, traceId);
     }
 }
