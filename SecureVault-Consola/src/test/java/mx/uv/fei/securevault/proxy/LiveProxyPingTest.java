@@ -19,7 +19,6 @@ import java.security.SecureRandom;
 import java.security.cert.CertificateFactory;
 import java.time.Clock;
 
-import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.channel.AesGcmCipher;
 import mx.uv.fei.securevault.channel.ChannelException;
 import mx.uv.fei.securevault.channel.RequestSealer;
@@ -40,9 +39,7 @@ class LiveProxyPingTest {
     private static final String CERTIFICATE_TYPE = "X.509";
     private static final String PING_BODY = "{\"action\":\"PING\"}";
     private static final String RESPONSE_LOG = "Core answered through the proxy: {}";
-    private static final String DATA_FIELD = "data";
-    private static final String MESSAGE_FIELD = "message";
-    private static final String PONG = "PONG";
+    private static final String EXPECTED_RESPONSE = "{\"status\":\"OK\",\"data\":{\"message\":\"PONG\"}}";
     private static final String LINE_END = "\n";
     private static final int TIMEOUT_MILLIS = 15000;
 
@@ -60,8 +57,7 @@ class LiveProxyPingTest {
                 .open(exchange(host, Integer.parseInt(port), request.getLine()), request.getMessageKey());
         log.info(RESPONSE_LOG, response);
 
-        assertEquals(PONG, JsonParser.parseString(response).getAsJsonObject()
-                .getAsJsonObject(DATA_FIELD).get(MESSAGE_FIELD).getAsString());
+        assertEquals(EXPECTED_RESPONSE, response);
     }
 
     private static PublicKey loadKey(String certificate) throws IOException, GeneralSecurityException {
