@@ -25,6 +25,10 @@ public final class AuditLogFactory {
         return new AuditLog(chain, clock);
     }
 
+    public static AuditChainChecker createChainChecker(AppConfig config, AuditLog auditLog) {
+        return new AuditChainChecker(createInspector(config), auditLog);
+    }
+
     public static AuditLogViewer createViewer(AppConfig config) {
         return new AuditLogViewer(repositoryFor(config));
     }

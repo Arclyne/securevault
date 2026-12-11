@@ -19,6 +19,7 @@ import mx.uv.fei.securevault.core.config.LineLimits;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import mx.uv.fei.securevault.core.protocol.AuditServices;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
+import mx.uv.fei.securevault.core.protocol.FixedIntegrityChecker;
 import mx.uv.fei.securevault.core.protocol.InMemoryAuditViewer;
 import mx.uv.fei.securevault.core.protocol.RecordingAuditTrail;
 import mx.uv.fei.securevault.core.protocol.ResponseFactory;
@@ -173,7 +174,8 @@ public class CoreServerLimitsTest {
     }
 
     private void startServer(AppConfig config) throws IOException, GeneralSecurityException {
-        server = CoreServer.open(config, new AuditServices(new RecordingAuditTrail(), new InMemoryAuditViewer()));
+        server = CoreServer.open(config, new AuditServices(new RecordingAuditTrail(), new InMemoryAuditViewer(),
+                new FixedIntegrityChecker()));
         Thread serverThread = new Thread(server::serve);
         serverThread.setDaemon(true);
         serverThread.start();

@@ -271,3 +271,31 @@ Límites conocidos:
 | 100 | Token inválido, revocado o de una cuenta que cambió |
 | 200 | El rol no es AUDITOR |
 | 500 | Falló la base o no se pudo registrar la consulta |
+
+## Verificar la integridad de la bitácora (`VERIFY_INTEGRITY`)
+
+Solo el rol AUDITOR. La petición no lleva campos además del token. Es la alerta de la prueba E-36.
+
+El Core recorre toda `bitacora_seguridad` desde el inicio, recalcula cada HMAC-SHA256 con `SV_LOG_KEY`, compara cada `hash_anterior` y revisa el ancla del archivo. No corrige nada; solo informa. Después registra `BITACORA_VERIFICADA` con el estado (`EXITO` solo si es `INTACT`; `FALLO` en cualquier otro caso).
+
+```json
+{"status":"OK","data":{"chain":{"status":"ENTRY_ALTERED","consistent":false,"brokenEntryId":12}}}
+```
+
+| `status` | Significado | `consistent` |
+|---|---|---|
+| `INTACT` | Todas las filas y el ancla coinciden | `true` |
+| `ANCHOR_BEHIND` | El ancla apunta a una fila anterior a la última (por ejemplo, tras una caída) | `true` |
+| `ENTRY_ALTERED` | La fila `brokenEntryId` se modificó o se insertó a mano | `false` |
+| `ENTRIES_MISSING_AT_END` | Se borraron filas del final | `false` |
+| `ANCHOR_MISSING` | Hay filas pero no hay archivo de ancla | `false` |
+
+`brokenEntryId` solo viene con `ENTRY_ALTERED`; en los demás casos es `null`.
+
+| Código | Cuándo |
+|---|---|
+| 100 | Token inválido, revocado o de una cuenta que cambió |
+| 200 | El rol no es AUDITOR |
+| 500 | Falló la base, no se pudo leer el ancla o no se pudo registrar la verificación |
+
+La revisión de cada orden (CORRECTA o CORRUPTA) se agrega a esta misma respuesta en la siguiente subfase.

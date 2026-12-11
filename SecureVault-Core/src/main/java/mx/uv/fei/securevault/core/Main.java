@@ -76,6 +76,13 @@ public final class Main {
         return AuditLogFactory.createLog(config, Clock.systemUTC());
     }
 
+    private static AuditServices auditServicesFor(AppConfig config) throws AuditFailureException {
+        AuditLog auditLog = prepareAuditLog(config);
+
+        return new AuditServices(auditLog, AuditLogFactory.createViewer(config),
+                AuditLogFactory.createChainChecker(config, auditLog));
+    }
+
     private static void reportAuditChain(AuditVerification verification) {
         if (!verification.isConsistent()) {
             log.error(AUDIT_TAMPERED_LOG, verification.getStatus(),
@@ -92,8 +99,7 @@ public final class Main {
         CoreServer server;
         try {
             checkDatabase(config);
-            server = CoreServer.open(config, new AuditServices(prepareAuditLog(config),
-                    AuditLogFactory.createViewer(config)));
+            server = CoreServer.open(config, auditServicesFor(config));
         } finally {
             config.getKeystorePassword().wipe();
         }

@@ -24,6 +24,7 @@ public class ActionTest {
     private static final String GET_ORDER_VALUE = "GET_ORDER";
     private static final String DECIDE_ORDER_VALUE = "DECIDE_ORDER";
     private static final String LIST_AUDIT_LOG_VALUE = "LIST_AUDIT_LOG";
+    private static final String VERIFY_INTEGRITY_VALUE = "VERIFY_INTEGRITY";
 
     @Test
     public void fromProtocolValue_KnownValue_ReturnsAction() {
@@ -87,6 +88,28 @@ public class ActionTest {
         Action action = Action.fromProtocolValue(LIST_AUDIT_LOG_VALUE).get();
 
         assertEquals(Action.LIST_AUDIT_LOG, action);
+    }
+
+    @Test
+    public void fromProtocolValue_VerifyIntegrity_ReturnsVerifyIntegrity() {
+        Action action = Action.fromProtocolValue(VERIFY_INTEGRITY_VALUE).get();
+
+        assertEquals(Action.VERIFY_INTEGRITY, action);
+    }
+
+    @Test
+    public void getAccess_VerifyIntegrity_AllowsAuditor() {
+        assertTrue(Action.VERIFY_INTEGRITY.getAccess().allows(Role.AUDITOR));
+    }
+
+    @Test
+    public void getAccess_VerifyIntegrity_DeniesOperator() {
+        assertFalse(Action.VERIFY_INTEGRITY.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_VerifyIntegrity_DeniesAuthorizer() {
+        assertFalse(Action.VERIFY_INTEGRITY.getAccess().allows(Role.AUTHORIZER));
     }
 
     @Test

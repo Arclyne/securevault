@@ -16,6 +16,7 @@ import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
 import mx.uv.fei.securevault.core.protocol.AuditServices;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
+import mx.uv.fei.securevault.core.protocol.FixedIntegrityChecker;
 import mx.uv.fei.securevault.core.protocol.InMemoryAuditViewer;
 import mx.uv.fei.securevault.core.protocol.PingHandler;
 import mx.uv.fei.securevault.core.protocol.RecordingAuditTrail;
@@ -47,7 +48,8 @@ public class CoreServerTest {
     public static void startServer() throws Exception {
         keystorePath = TestKeystore.generate(folder);
         auditTrail = new RecordingAuditTrail();
-        server = CoreServer.open(testConfig(), new AuditServices(auditTrail, new InMemoryAuditViewer()));
+        server = CoreServer.open(testConfig(), new AuditServices(auditTrail, new InMemoryAuditViewer(),
+                new FixedIntegrityChecker()));
         Thread serverThread = new Thread(server::serve);
         serverThread.setDaemon(true);
         serverThread.start();

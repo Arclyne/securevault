@@ -5,10 +5,12 @@ public final class AuditServices {
 
     private final AuditTrail trail;
     private final AuditViewer viewer;
+    private final IntegrityChecker checker;
 
-    public AuditServices(AuditTrail trail, AuditViewer viewer) {
+    public AuditServices(AuditTrail trail, AuditViewer viewer, IntegrityChecker checker) {
         this.trail = trail;
         this.viewer = viewer;
+        this.checker = checker;
     }
 
     public AuditTrail getTrail() {
@@ -17,5 +19,9 @@ public final class AuditServices {
 
     public AuditViewer getViewer() {
         return viewer;
+    }
+
+    public IntegrityChecker getChecker() {
+        return checker;
     }
 }

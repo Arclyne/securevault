@@ -55,6 +55,7 @@ public final class RequestHandlerFactory {
         handlers.put(Action.DECIDE_ORDER, new DecideOrderHandler(clock, new OrderDecider(connectionFactory, cipher,
                 verifier), confirmationStep, auditTrail));
         handlers.put(Action.LIST_AUDIT_LOG, new ListAuditLogHandler(audit.getViewer(), auditTrail));
+        handlers.put(Action.VERIFY_INTEGRITY, new VerifyIntegrityHandler(audit.getChecker()));
 
         return new RequestHandler(proxyAuthenticator, replayGuard, sessionGate, new RequestDispatcher(handlers),
                 traceIdGenerator, auditTrail);

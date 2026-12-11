@@ -31,10 +31,12 @@ import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.AuditRow;
+import mx.uv.fei.securevault.core.protocol.ChainReport;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
 import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
 import mx.uv.fei.securevault.core.session.RevokedTokenRepository;
+import mx.uv.fei.securevault.core.session.TestSessions;
 import mx.uv.fei.securevault.core.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -266,6 +268,28 @@ public class AuditChainDatabaseTest {
     }
 
     @Test
+    public void verifyChain_IntactChain_ReportsConsistent() throws Exception {
+        assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
+        chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
+
+        ChainReport report = chainChecker().verifyChain(TestSessions.auditorClaims(TestAuditEntries.TIMESTAMP),
+                TestAuditEntries.SOURCE_IP);
+
+        assertTrue(report.isConsistent());
+    }
+
+    @Test
+    public void verifyChain_AnyChain_RecordsVerification() throws Exception {
+        chainChecker().verifyChain(TestSessions.auditorClaims(TestAuditEntries.TIMESTAMP),
+                TestAuditEntries.SOURCE_IP);
+
+        String latestAction = repository.findLatestRecord().map(record -> record.getEntry().getAction())
+                .orElse(EMPTY_ANCHOR);
+
+        assertEquals(AuditAction.AUDIT_CHAIN_VERIFIED.getDatabaseValue(), latestAction);
+    }
+
+    @Test
     public void inspect_AnchorNotInChain_ReturnsEntriesMissingAtEnd() throws Exception {
         assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
         chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
@@ -452,6 +476,10 @@ public class AuditChainDatabaseTest {
         Optional<String> action = repository.findLatestRecord().map(record -> record.getEntry().getAction());
 
         assertEquals(Optional.of(AuditAction.LOGIN_SUCCEEDED.getDatabaseValue()), action);
+    }
+
+    private AuditChainChecker chainChecker() {
+        return new AuditChainChecker(inspector(), auditLog());
     }
 
     private AuditLog auditLog() {
