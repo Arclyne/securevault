@@ -5,9 +5,13 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import mx.uv.fei.securevault.client.domain.Password;
 import mx.uv.fei.securevault.client.domain.Role;
+import mx.uv.fei.securevault.client.domain.Username;
 import mx.uv.fei.securevault.client.navigation.ViewNavigator;
 import mx.uv.fei.securevault.client.session.UserSession;
+
+import java.util.Arrays;
 
 
 public class LoginController {
@@ -34,12 +38,19 @@ public class LoginController {
 
     @FXML
     private void logIn() {
-        String username = usernameTextField.getText().trim();
-        Role demoRole = findDemoRole(username);
-        if (demoRole == null) {
+        char[] typedCharacters = PasswordFieldReader.readAndClear(passwordField);
+        try (Password password = Password.of(typedCharacters)) {
+            Username username = new Username(usernameTextField.getText().trim());
+            Role demoRole = findDemoRole(username.getValue());
+            if (demoRole == null) {
+                errorLabel.setText(INVALID_CREDENTIALS_MESSAGE);
+            } else {
+                navigator.startSession(new UserSession(username.getValue(), demoRole));
+            }
+        } catch (IllegalArgumentException e) {
             errorLabel.setText(INVALID_CREDENTIALS_MESSAGE);
-        } else {
-            navigator.startSession(new UserSession(username, demoRole));
+        } finally {
+            Arrays.fill(typedCharacters, '\0');
         }
     }
 

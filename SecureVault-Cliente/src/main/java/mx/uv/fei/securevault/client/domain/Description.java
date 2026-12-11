@@ -1,6 +1,7 @@
 package mx.uv.fei.securevault.client.domain;
 
 import java.util.regex.Pattern;
+import java.text.Normalizer;
 
 
 public final class Description {
@@ -10,10 +11,14 @@ public final class Description {
     private final String value;
 
     public Description(String rawValue) {
-        if (rawValue == null || !VALID_FORMAT.matcher(rawValue).matches()) {
-            throw new IllegalArgumentException("La descripción tiene formato inválido");
+        if (rawValue == null) {
+            throw new IllegalArgumentException("Escribe la descripción");
         }
-        this.value = rawValue;
+        String normalizedValue = Normalizer.normalize(rawValue.replace("\r\n", "\n").trim(), Normalizer.Form.NFC);
+        if (!VALID_FORMAT.matcher(normalizedValue).matches()) {
+            throw new IllegalArgumentException("La descripcion tiene formato inválidp");
+        }
+        this.value = normalizedValue;
     }
 
     public String getValue() {
