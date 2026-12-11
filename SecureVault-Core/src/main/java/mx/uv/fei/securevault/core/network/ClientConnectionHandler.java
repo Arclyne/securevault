@@ -1,0 +1,75 @@
+package mx.uv.fei.securevault.core.network;
+
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+
+import mx.uv.fei.securevault.core.protocol.RequestHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+
+public final class ClientConnectionHandler implements Runnable {
+
+    private static final Logger log = LoggerFactory.getLogger(ClientConnectionHandler.class);
+    private static final String LINE_END = "\n";
+
+    private final Socket socket;
+    private final RequestHandler requestHandler;
+    private final int maxLineBytes;
+    private final int requestTimeoutMillis;
+    private final int connectionLifetimeMillis;
+
+    public ClientConnectionHandler(Socket socket, RequestHandler requestHandler, int maxLineBytes,
+                                   int requestTimeoutMillis, int connectionLifetimeMillis) {
+        this.socket = socket;
+        this.requestHandler = requestHandler;
+        this.maxLineBytes = maxLineBytes;
+        this.requestTimeoutMillis = requestTimeoutMillis;
+        this.connectionLifetimeMillis = connectionLifetimeMillis;
+    }
+
+    @Override
+    public void run() {
+        String remoteAddress = String.valueOf(socket.getRemoteSocketAddress());
+        try (Socket clientSocket = socket) {
+            serveRequests(clientSocket);
+        } catch (InvalidFrameException e) {
+            log.warn("Trama inválida desde {}: {}", remoteAddress, e.getMessage());
+        } catch (SocketTimeoutException e) {
+            log.info("Tiempo agotado, conexión cerrada: {}", remoteAddress);
+        } catch (IOException e) {
+            log.warn("Conexión terminada con error desde {}: {}", remoteAddress, e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("Error inesperado al atender a {}", remoteAddress, e);
+        }
+    }
+
+    private void serveRequests(Socket clientSocket) throws IOException {
+        DeadlineInputStream input = new DeadlineInputStream(clientSocket, requestTimeoutMillis,
+                connectionLifetimeMillis);
+        LineReader reader = new LineReader(input, maxLineBytes);
+        OutputStream output = clientSocket.getOutputStream();
+        try {
+            input.startRequest();
+            Optional<String> requestLine = reader.readLine();
+            while (requestLine.isPresent()) {
+                writeLine(output, requestHandler.handle(requestLine.get()));
+                input.startRequest();
+                requestLine = reader.readLine();
+            }
+        } catch (InvalidFrameException e) {
+            writeLine(output, requestHandler.buildErrorResponse());
+            throw e;
+        }
+    }
+
+    private void writeLine(OutputStream output, String line) throws IOException {
+        output.write((line + LINE_END).getBytes(StandardCharsets.UTF_8));
+        output.flush();
+    }
+}
