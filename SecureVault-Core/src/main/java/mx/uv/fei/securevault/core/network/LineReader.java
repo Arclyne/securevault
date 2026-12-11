@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Optional;
 
+import mx.uv.fei.securevault.core.config.LineLimits;
+
 
 public final class LineReader {
 
@@ -24,11 +26,13 @@ public final class LineReader {
     private static final String INVALID_UTF8_MESSAGE = "Line is not valid UTF-8";
 
     private final InputStream input;
-    private final int maxLineBytes;
+    private final LineLimits limits;
+    private final LargeLinePermit largeLinePermit;
 
-    public LineReader(InputStream input, int maxLineBytes) {
+    public LineReader(InputStream input, LineLimits limits, LargeLinePermit largeLinePermit) {
         this.input = input;
-        this.maxLineBytes = maxLineBytes;
+        this.limits = limits;
+        this.largeLinePermit = largeLinePermit;
     }
 
     public Optional<String> readLine() throws IOException {
@@ -49,8 +53,11 @@ public final class LineReader {
     }
 
     private void appendByte(ByteArrayOutputStream buffer, int currentByte) throws InvalidFrameException {
-        if (buffer.size() >= maxLineBytes) {
-            throw new InvalidFrameException(LINE_TOO_LONG_MESSAGE + maxLineBytes + BYTES_SUFFIX);
+        if (buffer.size() >= limits.getMaxLineBytes()) {
+            throw new InvalidFrameException(LINE_TOO_LONG_MESSAGE + limits.getMaxLineBytes() + BYTES_SUFFIX);
+        }
+        if (buffer.size() == limits.getLargeLineThresholdBytes()) {
+            largeLinePermit.acquire();
         }
         buffer.write(currentByte);
     }

@@ -42,7 +42,15 @@ public final class RequestHandler {
     }
 
     public RequestOutcome rejectInvalidFrame(String detail, String sourceIp) {
-        RequestOutcome outcome = reject(new RequestRejectedException(ErrorCategory.INVALID_INPUT, detail), sourceIp);
+        return rejectFrame(new RequestRejectedException(ErrorCategory.INVALID_INPUT, detail), sourceIp);
+    }
+
+    public RequestOutcome rejectBusyFrame(String detail, String sourceIp) {
+        return rejectFrame(new RequestRejectedException(ErrorCategory.INTERNAL, detail), sourceIp);
+    }
+
+    private RequestOutcome rejectFrame(RequestRejectedException rejection, String sourceIp) {
+        RequestOutcome outcome = reject(rejection, sourceIp);
 
         return RequestOutcome.closeConnection(outcome.getResponseLine());
     }

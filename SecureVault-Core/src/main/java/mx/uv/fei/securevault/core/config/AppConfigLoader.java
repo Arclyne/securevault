@@ -37,13 +37,19 @@ public final class AppConfigLoader {
     public static final String SERVER_KEYSTORE_KEY = "server.keystore";
     public static final String SERVER_THREADS_KEY = "server.threads";
     public static final String SERVER_MAX_LINE_BYTES_KEY = "server.max.line.bytes";
+    public static final String SERVER_LARGE_LINE_THRESHOLD_KEY = "server.large.line.threshold.bytes";
+    public static final String SERVER_MAX_LARGE_REQUESTS_KEY = "server.max.large.requests";
     public static final String SERVER_REQUEST_TIMEOUT_KEY = "server.request.timeout.seconds";
     public static final String SERVER_CONNECTION_LIFETIME_KEY = "server.connection.lifetime.seconds";
     public static final String DB_URL_KEY = "db.url";
     public static final String DB_USER_KEY = "db.user";
     public static final String DEFAULT_HOST = "127.0.0.1";
     public static final int DEFAULT_THREAD_COUNT = 16;
-    public static final int DEFAULT_MAX_LINE_BYTES = 65536;
+    public static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
+    public static final int DEFAULT_MAX_LINE_BYTES = 3 * BYTES_PER_MEBIBYTE;
+    public static final int MAXIMUM_MAX_LINE_BYTES = 8 * BYTES_PER_MEBIBYTE;
+    public static final int DEFAULT_LARGE_LINE_THRESHOLD_BYTES = 65536;
+    public static final int DEFAULT_MAX_LARGE_REQUESTS = 4;
     public static final int DEFAULT_REQUEST_TIMEOUT_SECONDS = 30;
     public static final int DEFAULT_CONNECTION_LIFETIME_SECONDS = 600;
     private static final String MYSQL_URL_PREFIX = "jdbc:mysql://";
@@ -56,6 +62,7 @@ public final class AppConfigLoader {
     private static final String OUT_OF_RANGE_MESSAGE = " is out of range: ";
     private static final String NOT_POSITIVE_MESSAGE = " must be greater than zero";
     private static final String TOO_LARGE_MESSAGE = " must not exceed ";
+    private static final String NOT_BELOW_MESSAGE = " must be less than ";
     private static final String WRONG_PREFIX_MESSAGE = " must start with ";
     private static final String INVALID_VALUE_MESSAGE = " is not valid";
     private static final String TOO_SHORT_MESSAGE = " must have at least ";
@@ -76,7 +83,8 @@ public final class AppConfigLoader {
         int serverPort = readPort(properties);
         String keystorePath = readRequired(properties, SERVER_KEYSTORE_KEY);
         int threadCount = readPositive(properties, SERVER_THREADS_KEY, DEFAULT_THREAD_COUNT);
-        int maxLineBytes = readPositive(properties, SERVER_MAX_LINE_BYTES_KEY, DEFAULT_MAX_LINE_BYTES);
+        LineLimits lineLimits = readLineLimits(properties);
+        int maxLargeRequests = readMaxLargeRequests(properties, threadCount);
         int requestTimeoutMillis = readMillis(properties, SERVER_REQUEST_TIMEOUT_KEY, DEFAULT_REQUEST_TIMEOUT_SECONDS);
         int connectionLifetimeMillis = readMillis(properties, SERVER_CONNECTION_LIFETIME_KEY,
                 DEFAULT_CONNECTION_LIFETIME_SECONDS);
@@ -90,9 +98,10 @@ public final class AppConfigLoader {
         String securityLogAnchorPath = readOptional(properties, SECURITY_LOG_ANCHOR_KEY, DEFAULT_SECURITY_LOG_ANCHOR);
         int proxyMaxClockSkewSeconds = readClockSkew(properties);
 
-        return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, maxLineBytes,
-                requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser, databasePassword,
-                proxyAccessKeyId, proxyKey, proxyMaxClockSkewSeconds, securityLogKey, securityLogAnchorPath);
+        return new AppConfig(serverHost, serverPort, keystorePath, keystorePassword, threadCount, lineLimits,
+                maxLargeRequests, requestTimeoutMillis, connectionLifetimeMillis, databaseUrl, databaseUser,
+                databasePassword, proxyAccessKeyId, proxyKey, proxyMaxClockSkewSeconds, securityLogKey,
+                securityLogAnchorPath);
     }
 
     private static Properties readProperties(Path path) throws ConfigException {
@@ -156,6 +165,35 @@ public final class AppConfigLoader {
         }
 
         return number;
+    }
+
+    private static LineLimits readLineLimits(Properties properties) throws ConfigException {
+        int maxLineBytes = readPositive(properties, SERVER_MAX_LINE_BYTES_KEY, DEFAULT_MAX_LINE_BYTES);
+        requireAtMost(SERVER_MAX_LINE_BYTES_KEY, maxLineBytes, MAXIMUM_MAX_LINE_BYTES);
+        int thresholdBytes = readPositive(properties, SERVER_LARGE_LINE_THRESHOLD_KEY,
+                DEFAULT_LARGE_LINE_THRESHOLD_BYTES);
+        requireBelow(SERVER_LARGE_LINE_THRESHOLD_KEY, thresholdBytes, maxLineBytes);
+
+        return new LineLimits(maxLineBytes, thresholdBytes);
+    }
+
+    private static int readMaxLargeRequests(Properties properties, int threadCount) throws ConfigException {
+        int maxLargeRequests = readPositive(properties, SERVER_MAX_LARGE_REQUESTS_KEY, DEFAULT_MAX_LARGE_REQUESTS);
+        requireAtMost(SERVER_MAX_LARGE_REQUESTS_KEY, maxLargeRequests, threadCount);
+
+        return maxLargeRequests;
+    }
+
+    private static void requireAtMost(String key, int value, int maximum) throws ConfigException {
+        if (value > maximum) {
+            throw new ConfigException(key + TOO_LARGE_MESSAGE + maximum);
+        }
+    }
+
+    private static void requireBelow(String key, int value, int limit) throws ConfigException {
+        if (value >= limit) {
+            throw new ConfigException(key + NOT_BELOW_MESSAGE + limit);
+        }
     }
 
     private static int readClockSkew(Properties properties) throws ConfigException {
