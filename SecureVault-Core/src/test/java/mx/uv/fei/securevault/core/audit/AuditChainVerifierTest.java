@@ -17,6 +17,7 @@ public class AuditChainVerifierTest {
     private static final int THIRD_INDEX = 2;
     private static final int SECOND_INDEX = 1;
     private static final int FIRST_INDEX = 0;
+    private static final long FORGED_ID = 99L;
     private static final String TAMPERED_DETAIL = "category=INTERNAL traceId=FFFFFFFF";
 
     private final AuditChainVerifier verifier = new AuditChainVerifier(new AuditEntryHasher(TestAuditEntries.key()));
@@ -51,6 +52,75 @@ public class AuditChainVerifierTest {
         AuditVerification verification = verifier.verify(records, anchor);
 
         assertEquals(Optional.of(nextRecord.getId()), verification.getBrokenEntryId());
+    }
+
+    @Test
+    public void verify_MiddleEntryDeleted_ReportsEntriesMissingBefore() throws Exception {
+        List<AuditLogRecord> records = new ArrayList<>(TestAuditEntries.chainOf(CHAIN_SIZE));
+        Optional<String> anchor = anchorOf(records);
+        records.remove(SECOND_INDEX);
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(AuditChainStatus.ENTRIES_MISSING_BEFORE, verification.getStatus());
+    }
+
+    @Test
+    public void verify_AlteredDetail_ReportsEntryAltered() throws Exception {
+        List<AuditLogRecord> records = new ArrayList<>(TestAuditEntries.chainOf(CHAIN_SIZE));
+        Optional<String> anchor = anchorOf(records);
+        records.set(THIRD_INDEX, withDetail(records.get(THIRD_INDEX), TAMPERED_DETAIL));
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(AuditChainStatus.ENTRY_ALTERED, verification.getStatus());
+    }
+
+    @Test
+    public void verify_UnreadableEntry_ReportsItsId() throws Exception {
+        List<AuditLogRecord> records = new ArrayList<>(TestAuditEntries.chainOf(CHAIN_SIZE));
+        Optional<String> anchor = anchorOf(records);
+        AuditLogRecord original = records.get(THIRD_INDEX);
+        records.set(THIRD_INDEX, AuditLogRecord.unreadable(original.getId(), original.getPreviousHash(),
+                original.getCurrentHash()));
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(Optional.of(original.getId()), verification.getBrokenEntryId());
+    }
+
+    @Test
+    public void verify_UnreadableEntryWithoutHashes_ReportsEntryAltered() throws Exception {
+        List<AuditLogRecord> records = new ArrayList<>(TestAuditEntries.chainOf(CHAIN_SIZE));
+        Optional<String> anchor = anchorOf(records);
+        records.set(THIRD_INDEX, AuditLogRecord.unreadable(records.get(THIRD_INDEX).getId(), null, null));
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(AuditChainStatus.ENTRY_ALTERED, verification.getStatus());
+    }
+
+    @Test
+    public void verify_ForgedEntryInserted_ReportsEntryAltered() throws Exception {
+        List<AuditLogRecord> records = new ArrayList<>(TestAuditEntries.chainOf(CHAIN_SIZE));
+        Optional<String> anchor = anchorOf(records);
+        AuditLogRecord copied = records.get(SECOND_INDEX);
+        records.add(THIRD_INDEX, withDetail(new AuditLogRecord(FORGED_ID, copied.getEntry(), copied.getCurrentHash(),
+                copied.getCurrentHash()), TAMPERED_DETAIL));
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(AuditChainStatus.ENTRY_ALTERED, verification.getStatus());
+    }
+
+    @Test
+    public void verify_AnchorTwoEntriesBehind_ReportsAnchorStale() throws Exception {
+        List<AuditLogRecord> records = TestAuditEntries.chainOf(CHAIN_SIZE);
+        Optional<String> anchor = Optional.of(records.get(SECOND_INDEX).getCurrentHash());
+
+        AuditVerification verification = verifier.verify(records, anchor);
+
+        assertEquals(AuditChainStatus.ANCHOR_STALE, verification.getStatus());
     }
 
     @Test

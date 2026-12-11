@@ -7,11 +7,14 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.util.Optional;
 
-import mx.uv.fei.securevault.core.protocol.AuditFailureException;
-import mx.uv.fei.securevault.core.protocol.AuditTrail;
+import mx.uv.fei.securevault.core.domain.Decision;
 import mx.uv.fei.securevault.core.domain.Username;
+import mx.uv.fei.securevault.core.order.DecisionWrite;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
 import mx.uv.fei.securevault.core.order.OrderWrite;
+import mx.uv.fei.securevault.core.protocol.AuditFailureException;
+import mx.uv.fei.securevault.core.protocol.AuditTrail;
+import mx.uv.fei.securevault.core.protocol.DecisionRejection;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
 import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
@@ -30,6 +33,7 @@ public final class AuditLog implements AuditTrail {
     private static final String TRACE_ID_LABEL = " traceId=";
     private static final String STATUS_LABEL = "status=";
     private static final String REASON_LABEL = "reason=";
+    private static final String LIMIT_LABEL = "limit=";
     private static final String SUCCESS_DETAIL = "reason=NONE";
     private static final String ACTION_LABEL = "action=";
     private static final String FIELD_SEPARATOR = " ";
@@ -37,6 +41,8 @@ public final class AuditLog implements AuditTrail {
     private static final String NO_TOKEN_ID = "";
     private static final String FOLIO_LABEL = "folio=";
     private static final String ORDER_NOT_STORED_MESSAGE = "Could not store the order with its audit entry";
+    private static final String DECISION_NOT_STORED_MESSAGE = "Could not store the decision with its audit entry";
+    private static final String DECIDED_AT_LABEL = " decidedAt=";
 
     private final AuditEntryAppender chain;
     private final Clock clock;
@@ -119,6 +125,38 @@ public final class AuditLog implements AuditTrail {
     }
 
     @Override
+    public void recordDecision(String sourceIp, SessionClaims session, DecisionWrite write)
+            throws AuditFailureException, OrderRefusedException {
+        AuditLogEntry entry = new AuditLogEntry(clock.instant(), Optional.of(session.getUsername().getValue()),
+                sourceIp, actionFor(write.getDecision()), AuditResult.SUCCESS,
+                FOLIO_LABEL + write.getFolio().getValue() + DECIDED_AT_LABEL + write.getDecidedAt().getValue());
+        try {
+            chain.appendAfter(connection -> {
+                write.writeTo(connection);
+
+                return entry;
+            });
+        } catch (SQLException | IOException | GeneralSecurityException | IllegalStateException e) {
+            throw new AuditFailureException(DECISION_NOT_STORED_MESSAGE, e);
+        }
+    }
+
+    @Override
+    public void decisionRejected(String sourceIp, DecisionRejection rejection, String traceId)
+            throws AuditFailureException {
+        append(new AuditLogEntry(clock.instant(), Optional.of(rejection.getAuthorizer().getValue()), sourceIp,
+                AuditAction.DECISION_REJECTED, AuditResult.DENIED,
+                REASON_LABEL + rejection.getReason() + FIELD_SEPARATOR + FOLIO_LABEL
+                        + rejection.getFolio().getValue() + TRACE_ID_LABEL + traceId));
+    }
+
+    @Override
+    public void auditLogViewed(String sourceIp, SessionClaims session, int limit) throws AuditFailureException {
+        append(new AuditLogEntry(clock.instant(), Optional.of(session.getUsername().getValue()), sourceIp,
+                AuditAction.AUDIT_LOG_VIEWED, AuditResult.SUCCESS, LIMIT_LABEL + limit));
+    }
+
+    @Override
     public void orderTampered(String sourceIp, TamperingReport report, String traceId)
             throws AuditFailureException {
         append(new AuditLogEntry(clock.instant(), Optional.of(report.getViewer().getValue()), sourceIp,
@@ -145,6 +183,15 @@ public final class AuditLog implements AuditTrail {
         AuditAction action = AuditAction.LOGIN_FAILED;
         if (reason == LoginFailureReason.ACCOUNT_LOCKED) {
             action = AuditAction.ACCOUNT_LOCKED;
+        }
+
+        return action;
+    }
+
+    private AuditAction actionFor(Decision decision) {
+        AuditAction action = AuditAction.ORDER_DECLINED;
+        if (decision == Decision.APPROVE) {
+            action = AuditAction.ORDER_APPROVED;
         }
 
         return action;

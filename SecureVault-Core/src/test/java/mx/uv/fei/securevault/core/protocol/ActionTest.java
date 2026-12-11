@@ -22,6 +22,9 @@ public class ActionTest {
     private static final String CREATE_ORDER_VALUE = "CREATE_ORDER";
     private static final String LIST_PENDING_ORDERS_VALUE = "LIST_PENDING_ORDERS";
     private static final String GET_ORDER_VALUE = "GET_ORDER";
+    private static final String DECIDE_ORDER_VALUE = "DECIDE_ORDER";
+    private static final String LIST_AUDIT_LOG_VALUE = "LIST_AUDIT_LOG";
+    private static final String VERIFY_INTEGRITY_VALUE = "VERIFY_INTEGRITY";
 
     @Test
     public void fromProtocolValue_KnownValue_ReturnsAction() {
@@ -71,6 +74,72 @@ public class ActionTest {
     @Test
     public void getAccess_ListPendingOrders_DeniesAuditor() {
         assertFalse(Action.LIST_PENDING_ORDERS.getAccess().allows(Role.AUDITOR));
+    }
+
+    @Test
+    public void fromProtocolValue_DecideOrder_ReturnsDecideOrder() {
+        Action action = Action.fromProtocolValue(DECIDE_ORDER_VALUE).get();
+
+        assertEquals(Action.DECIDE_ORDER, action);
+    }
+
+    @Test
+    public void fromProtocolValue_ListAuditLog_ReturnsListAuditLog() {
+        Action action = Action.fromProtocolValue(LIST_AUDIT_LOG_VALUE).get();
+
+        assertEquals(Action.LIST_AUDIT_LOG, action);
+    }
+
+    @Test
+    public void fromProtocolValue_VerifyIntegrity_ReturnsVerifyIntegrity() {
+        Action action = Action.fromProtocolValue(VERIFY_INTEGRITY_VALUE).get();
+
+        assertEquals(Action.VERIFY_INTEGRITY, action);
+    }
+
+    @Test
+    public void getAccess_VerifyIntegrity_AllowsAuditor() {
+        assertTrue(Action.VERIFY_INTEGRITY.getAccess().allows(Role.AUDITOR));
+    }
+
+    @Test
+    public void getAccess_VerifyIntegrity_DeniesOperator() {
+        assertFalse(Action.VERIFY_INTEGRITY.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_VerifyIntegrity_DeniesAuthorizer() {
+        assertFalse(Action.VERIFY_INTEGRITY.getAccess().allows(Role.AUTHORIZER));
+    }
+
+    @Test
+    public void getAccess_ListAuditLog_AllowsAuditor() {
+        assertTrue(Action.LIST_AUDIT_LOG.getAccess().allows(Role.AUDITOR));
+    }
+
+    @Test
+    public void getAccess_ListAuditLog_DeniesOperator() {
+        assertFalse(Action.LIST_AUDIT_LOG.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_ListAuditLog_DeniesAuthorizer() {
+        assertFalse(Action.LIST_AUDIT_LOG.getAccess().allows(Role.AUTHORIZER));
+    }
+
+    @Test
+    public void getAccess_DecideOrder_AllowsAuthorizer() {
+        assertTrue(Action.DECIDE_ORDER.getAccess().allows(Role.AUTHORIZER));
+    }
+
+    @Test
+    public void getAccess_DecideOrder_DeniesOperator() {
+        assertFalse(Action.DECIDE_ORDER.getAccess().allows(Role.OPERATOR));
+    }
+
+    @Test
+    public void getAccess_DecideOrder_DeniesAuditor() {
+        assertFalse(Action.DECIDE_ORDER.getAccess().allows(Role.AUDITOR));
     }
 
     @Test

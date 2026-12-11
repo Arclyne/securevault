@@ -13,7 +13,7 @@ import mx.uv.fei.securevault.core.session.TestSessions;
 import org.junit.jupiter.api.Test;
 
 
-public class RequesterAccountTest {
+public class SignerAccountTest {
 
     private static final Instant ISSUED_AT = Instant.parse("2026-12-11T17:00:00Z");
     private static final String OTHER_USER = "operador2";
@@ -24,8 +24,8 @@ public class RequesterAccountTest {
     private final SessionClaims session = TestSessions.operatorClaims(ISSUED_AT);
     private final String sessionUser = session.getUsername().getValue();
 
-    private static RequesterAccount account(String username, Role role, boolean active) {
-        return new RequesterAccount(username, role, active, NOT_REVOKED, Optional.empty());
+    private static SignerAccount account(String username, Role role, boolean active) {
+        return new SignerAccount(username, role, active, NOT_REVOKED, Optional.empty());
     }
 
     @Test

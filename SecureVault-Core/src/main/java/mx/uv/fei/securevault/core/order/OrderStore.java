@@ -10,7 +10,9 @@ import mx.uv.fei.securevault.core.session.SessionClaims;
 
 interface OrderStore {
 
-    Optional<RequesterAccount> findRequester(Connection connection, SessionClaims session) throws SQLException;
+    Optional<SignerAccount> findSigner(Connection connection, SessionClaims session) throws SQLException;
 
     void insert(Connection connection, long requesterId, SealedOrder order) throws SQLException, OrderRefusedException;
+
+    boolean recordDecision(Connection connection, long authorizerId, SignedDecision decision) throws SQLException;
 }

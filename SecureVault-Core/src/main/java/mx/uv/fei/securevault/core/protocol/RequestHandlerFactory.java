@@ -6,6 +6,7 @@ import java.util.EnumMap;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
+import mx.uv.fei.securevault.core.order.OrderDecider;
 import mx.uv.fei.securevault.core.order.OrderIntake;
 import mx.uv.fei.securevault.core.order.OrderReader;
 import mx.uv.fei.securevault.core.security.FieldCipher;
@@ -18,6 +19,7 @@ import mx.uv.fei.securevault.core.session.SessionAuthenticator;
 import mx.uv.fei.securevault.core.session.TokenCodec;
 import mx.uv.fei.securevault.core.user.LoginService;
 import mx.uv.fei.securevault.core.user.SecondFactor;
+import mx.uv.fei.securevault.core.user.TotpConfirmation;
 import mx.uv.fei.securevault.core.user.UserRepository;
 
 
@@ -26,7 +28,8 @@ public final class RequestHandlerFactory {
     private RequestHandlerFactory() {
     }
 
-    public static RequestHandler create(AppConfig config, Clock clock, AuditTrail auditTrail) {
+    public static RequestHandler create(AppConfig config, Clock clock, AuditServices audit) {
+        AuditTrail auditTrail = audit.getTrail();
         ProxyAuthenticator proxyAuthenticator = new ProxyAuthenticator(config.getProxyAccessKeyId(),
                 new MessageAuthenticator(config.getProxyKey()));
         ReplayGuard replayGuard = new ReplayGuard(clock, config.getProxyMaxClockSkewSeconds(),
@@ -47,6 +50,12 @@ public final class RequestHandlerFactory {
         TraceIdGenerator traceIdGenerator = new TraceIdGenerator();
         handlers.put(Action.LIST_PENDING_ORDERS, new ListPendingOrdersHandler(orders, auditTrail, traceIdGenerator));
         handlers.put(Action.GET_ORDER, new GetOrderHandler(orders));
+        DecisionConfirmationStep confirmationStep = new DecisionConfirmationStep(
+                new TotpConfirmation(users, new SecondFactor(cipher, new TotpVerifier()), clock), revocations);
+        handlers.put(Action.DECIDE_ORDER, new DecideOrderHandler(clock, new OrderDecider(connectionFactory, cipher,
+                verifier), confirmationStep, auditTrail));
+        handlers.put(Action.LIST_AUDIT_LOG, new ListAuditLogHandler(audit.getViewer(), auditTrail));
+        handlers.put(Action.VERIFY_INTEGRITY, new VerifyIntegrityHandler(audit.getChecker()));
 
         return new RequestHandler(proxyAuthenticator, replayGuard, sessionGate, new RequestDispatcher(handlers),
                 traceIdGenerator, auditTrail);

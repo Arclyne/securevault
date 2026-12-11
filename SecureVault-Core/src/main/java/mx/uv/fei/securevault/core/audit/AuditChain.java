@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
 
+import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,6 +41,10 @@ public final class AuditChain implements AuditEntryAppender {
         saveAnchorAfterCommit(currentHash);
 
         return currentHash;
+    }
+
+    public synchronized AuditVerification inspectWith(AuditChainInspector inspector) throws AuditFailureException {
+        return inspector.inspect();
     }
 
     @Override

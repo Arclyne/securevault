@@ -7,7 +7,7 @@ import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 
 
-final class RequesterAccount {
+final class SignerAccount {
 
     private final String username;
     private final Role role;
@@ -15,7 +15,7 @@ final class RequesterAccount {
     private final boolean revoked;
     private final Optional<byte[]> publicKey;
 
-    RequesterAccount(String username, Role role, boolean active, boolean revoked, Optional<byte[]> publicKey) {
+    SignerAccount(String username, Role role, boolean active, boolean revoked, Optional<byte[]> publicKey) {
         this.username = username;
         this.role = role;
         this.active = active;

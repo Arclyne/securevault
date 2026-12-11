@@ -4,6 +4,7 @@ package mx.uv.fei.securevault.core.protocol;
 import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.domain.Username;
+import mx.uv.fei.securevault.core.order.DecisionWrite;
 import mx.uv.fei.securevault.core.order.OrderWrite;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 
@@ -53,6 +54,23 @@ final class FailingAuditTrail implements AuditTrail {
     @Override
     public void orderRejected(String sourceIp, OrderRejection rejection, String traceId)
             throws AuditFailureException {
+        throw failure();
+    }
+
+    @Override
+    public void recordDecision(String sourceIp, SessionClaims session, DecisionWrite write)
+            throws AuditFailureException {
+        throw failure();
+    }
+
+    @Override
+    public void decisionRejected(String sourceIp, DecisionRejection rejection, String traceId)
+            throws AuditFailureException {
+        throw failure();
+    }
+
+    @Override
+    public void auditLogViewed(String sourceIp, SessionClaims session, int limit) throws AuditFailureException {
         throw failure();
     }
 

@@ -30,10 +30,13 @@ import mx.uv.fei.securevault.core.config.TestEnvironment;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
+import mx.uv.fei.securevault.core.protocol.AuditRow;
+import mx.uv.fei.securevault.core.protocol.ChainReport;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
 import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
 import mx.uv.fei.securevault.core.session.RevokedTokenRepository;
+import mx.uv.fei.securevault.core.session.TestSessions;
 import mx.uv.fei.securevault.core.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +59,9 @@ public class AuditChainDatabaseTest {
     private static final String ACCENTED_CHARACTER = "á";
     private static final long NO_PREVIOUS_ID = 0L;
     private static final int APPENDED_ENTRIES = 3;
+    private static final int LATEST_LIMIT = 2;
+    private static final int NEWEST = 0;
+    private static final int SECOND_NEWEST = 1;
     private static final String SQL_REVOKE_TOKEN =
             "INSERT INTO tokens_revocados (jti, usuario_id, expira_en) VALUES (?, ?, ?)";
     private static final int TOKEN_ID_PARAMETER = 1;
@@ -114,6 +120,40 @@ public class AuditChainDatabaseTest {
         AuditVerification verification = verifier.verifyFrom(startHash, ownRecords(), anchor.readLatestHash());
 
         assertEquals(AuditChainStatus.INTACT, verification.getStatus());
+    }
+
+    @Test
+    public void findLatest_ThreeNewEntries_ReturnsOnlyTheLimit() throws Exception {
+        appendOwnEntries();
+        List<AuditLogRecord> latest = repository.findLatest(LATEST_LIMIT);
+
+        assertEquals(LATEST_LIMIT, latest.size());
+    }
+
+    @Test
+    public void findLatest_ThreeNewEntries_ReturnsNewestFirst() throws Exception {
+        appendOwnEntries();
+        List<AuditLogRecord> latest = repository.findLatest(LATEST_LIMIT);
+
+        assertTrue(latest.get(NEWEST).getId() > latest.get(SECOND_NEWEST).getId());
+    }
+
+    @Test
+    public void findLatest_ThreeNewEntries_StartsWithLatestRecord() throws Exception {
+        appendOwnEntries();
+        long latestId = repository.findLatestRecord().map(AuditLogRecord::getId).orElse(NO_PREVIOUS_ID);
+        List<AuditLogRecord> latest = repository.findLatest(LATEST_LIMIT);
+
+        assertEquals(latestId, latest.get(NEWEST).getId());
+    }
+
+    @Test
+    public void latestRows_ThreeNewEntries_ReturnsLatestHash() throws Exception {
+        appendOwnEntries();
+        String latestHash = repository.findLatestRecord().map(AuditLogRecord::getCurrentHash).orElse(EMPTY_ANCHOR);
+        List<AuditRow> rows = new AuditLogViewer(repository).latestRows(LATEST_LIMIT);
+
+        assertEquals(latestHash, rows.get(NEWEST).getCurrentHash());
     }
 
     @Test
@@ -225,6 +265,29 @@ public class AuditChainDatabaseTest {
         AuditVerification verification = inspector().inspect();
 
         assertEquals(AuditChainStatus.INTACT, verification.getStatus());
+    }
+
+    @Test
+    public void verifyChain_IntactChain_ReportsConsistent() throws Exception {
+        assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
+        chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
+
+        ChainReport report = chainChecker().verifyChain(TestSessions.auditorClaims(TestAuditEntries.TIMESTAMP),
+                TestAuditEntries.SOURCE_IP);
+
+        assertTrue(report.isConsistent());
+    }
+
+    @Test
+    public void verifyChain_IntactChain_RecordsVerification() throws Exception {
+        assumeTrue(existingChainIsIntact(), TAMPERED_TABLE_MESSAGE);
+        chainChecker().verifyChain(TestSessions.auditorClaims(TestAuditEntries.TIMESTAMP),
+                TestAuditEntries.SOURCE_IP);
+
+        String latestAction = repository.findLatestRecord().map(record -> record.getEntry().getAction())
+                .orElse(EMPTY_ANCHOR);
+
+        assertEquals(AuditAction.AUDIT_CHAIN_VERIFIED.getDatabaseValue(), latestAction);
     }
 
     @Test
@@ -416,6 +479,10 @@ public class AuditChainDatabaseTest {
         assertEquals(Optional.of(AuditAction.LOGIN_SUCCEEDED.getDatabaseValue()), action);
     }
 
+    private AuditChainChecker chainChecker() {
+        return new AuditChainChecker(new LockedChainInspection(chain, inspector()), auditLog());
+    }
+
     private AuditLog auditLog() {
         return new AuditLog(chain, Clock.fixed(TestAuditEntries.TIMESTAMP, ZoneOffset.UTC));
     }
@@ -437,5 +504,11 @@ public class AuditChainDatabaseTest {
         String value = System.getenv(variable);
 
         return value != null && !value.isEmpty();
+    }
+
+    private void appendOwnEntries() throws Exception {
+        for (int index = 0; index < APPENDED_ENTRIES; index++) {
+            chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL + index));
+        }
     }
 }

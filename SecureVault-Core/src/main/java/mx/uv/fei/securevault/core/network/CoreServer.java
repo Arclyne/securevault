@@ -14,7 +14,7 @@ import javax.net.ssl.SSLServerSocket;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.config.LineLimits;
-import mx.uv.fei.securevault.core.protocol.AuditTrail;
+import mx.uv.fei.securevault.core.protocol.AuditServices;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import mx.uv.fei.securevault.core.protocol.RequestHandlerFactory;
 import org.slf4j.Logger;
@@ -41,22 +41,22 @@ public final class CoreServer {
     private final int requestTimeoutMillis;
     private final int connectionLifetimeMillis;
 
-    private CoreServer(SSLServerSocket serverSocket, AppConfig config, AuditTrail auditTrail) {
+    private CoreServer(SSLServerSocket serverSocket, AppConfig config, AuditServices audit) {
         this.serverSocket = serverSocket;
         this.workers = new ThreadPoolExecutor(config.getThreadCount(), config.getThreadCount(),
                 IDLE_THREAD_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()));
-        this.requestHandler = RequestHandlerFactory.create(config, Clock.systemUTC(), auditTrail);
+        this.requestHandler = RequestHandlerFactory.create(config, Clock.systemUTC(), audit);
         this.lineLimits = config.getLineLimits();
         this.largeLineGate = new LargeLineGate(config.getMaxLargeRequests(), LargeLineGate.DEFAULT_WAIT_MILLIS);
         this.requestTimeoutMillis = config.getRequestTimeoutMillis();
         this.connectionLifetimeMillis = config.getConnectionLifetimeMillis();
     }
 
-    public static CoreServer open(AppConfig config, AuditTrail auditTrail)
+    public static CoreServer open(AppConfig config, AuditServices audit)
             throws IOException, GeneralSecurityException {
         SSLServerSocket serverSocket = TlsServerSocketFactory.create(config);
 
-        return new CoreServer(serverSocket, config, auditTrail);
+        return new CoreServer(serverSocket, config, audit);
     }
 
     public int getLocalPort() {

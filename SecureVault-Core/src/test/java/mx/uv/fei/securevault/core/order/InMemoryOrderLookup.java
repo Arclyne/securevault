@@ -29,6 +29,10 @@ final class InMemoryOrderLookup implements OrderLookup {
         orders.put(order.getFolio(), order);
     }
 
+    void removeAll() {
+        orders.clear();
+    }
+
     void breakDatabase() {
         databaseDown = true;
     }

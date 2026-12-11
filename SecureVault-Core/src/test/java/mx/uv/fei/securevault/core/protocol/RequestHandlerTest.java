@@ -605,6 +605,9 @@ public class RequestHandlerTest {
         handlers.put(Action.CREATE_ORDER, (request, context) -> new JsonObject());
         handlers.put(Action.LIST_PENDING_ORDERS, (request, context) -> new JsonObject());
         handlers.put(Action.GET_ORDER, (request, context) -> new JsonObject());
+        handlers.put(Action.DECIDE_ORDER, (request, context) -> new JsonObject());
+        handlers.put(Action.LIST_AUDIT_LOG, (request, context) -> new JsonObject());
+        handlers.put(Action.VERIFY_INTEGRITY, (request, context) -> new JsonObject());
         SessionGate sessionGate = new SessionGate(new SessionAuthenticator(codec, revocations, accounts));
 
         return new RequestHandler(new ProxyAuthenticator(TestProxySigner.keyId(),
@@ -654,7 +657,8 @@ public class RequestHandlerTest {
     private RequestHandler handlerWith(AuditTrail trail) throws Exception {
         MutableClock clock = new MutableClock(Instant.ofEpochSecond(NOW));
 
-        return RequestHandlerFactory.create(new TestAppConfigBuilder().build(), clock, trail);
+        return RequestHandlerFactory.create(new TestAppConfigBuilder().build(), clock,
+                new AuditServices(trail, new InMemoryAuditViewer(), new FixedIntegrityChecker()));
     }
 
     private String signedLine(String body, String nonce) throws Exception {

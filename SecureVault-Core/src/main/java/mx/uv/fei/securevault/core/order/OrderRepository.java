@@ -11,13 +11,14 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
+import mx.uv.fei.securevault.core.domain.OrderStatus;
 import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 
 
 final class OrderRepository implements OrderStore {
 
-    private static final String SQL_FIND_REQUESTER =
+    private static final String SQL_FIND_SIGNER =
             "SELECT u.usuario, r.nombre, u.activo, u.llave_publica, "
                     + "EXISTS (SELECT 1 FROM tokens_revocados t WHERE t.jti = ?) AS revocado "
                     + "FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id = ?";
@@ -27,6 +28,17 @@ final class OrderRepository implements OrderStore {
     private static final String SQL_INSERT_DOCUMENT =
             "INSERT INTO orden_documentos (orden_id, indice, nombre_cifrado, hash, contenido_cifrado) "
                     + "VALUES (?, ?, ?, ?, ?)";
+    private static final String SQL_RECORD_DECISION =
+            "UPDATE ordenes SET estado = ?, autorizador_id = ?, firma_autorizador = ?, fecha_decision = ? "
+                    + "WHERE folio = ? AND estado = ? AND solicitante_id <> ?";
+    private static final int DECISION_STATUS_PARAMETER = 1;
+    private static final int DECISION_AUTHORIZER_PARAMETER = 2;
+    private static final int DECISION_SIGNATURE_PARAMETER = 3;
+    private static final int DECIDED_AT_PARAMETER = 4;
+    private static final int DECISION_FOLIO_PARAMETER = 5;
+    private static final int PENDING_STATUS_PARAMETER = 6;
+    private static final int NOT_REQUESTER_PARAMETER = 7;
+    private static final int ONE_ROW = 1;
     private static final int TOKEN_ID_PARAMETER = 1;
     private static final int USER_ID_PARAMETER = 2;
     private static final String USERNAME_COLUMN = "usuario";
@@ -52,9 +64,9 @@ final class OrderRepository implements OrderStore {
     private static final String MISSING_ID_MESSAGE = "The new order has no generated id";
 
     @Override
-    public Optional<RequesterAccount> findRequester(Connection connection, SessionClaims session) throws SQLException {
-        Optional<RequesterAccount> account = Optional.empty();
-        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_REQUESTER)) {
+    public Optional<SignerAccount> findSigner(Connection connection, SessionClaims session) throws SQLException {
+        Optional<SignerAccount> account = Optional.empty();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_SIGNER)) {
             statement.setString(TOKEN_ID_PARAMETER, session.getTokenId());
             statement.setLong(USER_ID_PARAMETER, session.getUserId());
             try (ResultSet row = statement.executeQuery()) {
@@ -74,6 +86,26 @@ final class OrderRepository implements OrderStore {
         for (SealedDocument document : order.getDocuments()) {
             insertDocument(connection, orderId, document);
         }
+    }
+
+    @Override
+    public boolean recordDecision(Connection connection, long authorizerId, SignedDecision decision)
+            throws SQLException {
+        DecisionTerms terms = decision.getTerms();
+        int updatedRows;
+        try (PreparedStatement statement = connection.prepareStatement(SQL_RECORD_DECISION)) {
+            statement.setString(DECISION_STATUS_PARAMETER, terms.getDecision().getStatus().getDatabaseValue());
+            statement.setLong(DECISION_AUTHORIZER_PARAMETER, authorizerId);
+            statement.setBytes(DECISION_SIGNATURE_PARAMETER, decision.getSignature().getBytes());
+            statement.setObject(DECIDED_AT_PARAMETER,
+                    LocalDateTime.ofInstant(terms.getDecidedAt().getInstant(), ZoneOffset.UTC));
+            statement.setString(DECISION_FOLIO_PARAMETER, decision.getFolio().getValue());
+            statement.setString(PENDING_STATUS_PARAMETER, OrderStatus.PENDING.getDatabaseValue());
+            statement.setLong(NOT_REQUESTER_PARAMETER, authorizerId);
+            updatedRows = statement.executeUpdate();
+        }
+
+        return updatedRows == ONE_ROW;
     }
 
     private long insertOrder(Connection connection, long requesterId, SealedOrder order)
@@ -129,11 +161,11 @@ final class OrderRepository implements OrderStore {
         }
     }
 
-    private RequesterAccount readAccount(ResultSet row) throws SQLException {
+    private SignerAccount readAccount(ResultSet row) throws SQLException {
         Role role = Role.fromDatabaseValue(row.getString(ROLE_COLUMN))
                 .orElseThrow(() -> new IllegalStateException(UNKNOWN_ROLE_MESSAGE));
 
-        return new RequesterAccount(row.getString(USERNAME_COLUMN), role, row.getBoolean(ACTIVE_COLUMN),
+        return new SignerAccount(row.getString(USERNAME_COLUMN), role, row.getBoolean(ACTIVE_COLUMN),
                 row.getBoolean(REVOKED_COLUMN), Optional.ofNullable(row.getBytes(PUBLIC_KEY_COLUMN)));
     }
 }

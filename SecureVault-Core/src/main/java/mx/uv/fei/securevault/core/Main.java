@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.time.Clock;
 
 import mx.uv.fei.securevault.core.audit.AuditChainStatus;
-import mx.uv.fei.securevault.core.audit.AuditLog;
 import mx.uv.fei.securevault.core.audit.AuditLogFactory;
 import mx.uv.fei.securevault.core.audit.AuditVerification;
 import mx.uv.fei.securevault.core.config.AppConfig;
@@ -17,6 +16,7 @@ import mx.uv.fei.securevault.core.config.ConfigException;
 import mx.uv.fei.securevault.core.data.DatabaseConnectionFactory;
 import mx.uv.fei.securevault.core.network.CoreServer;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
+import mx.uv.fei.securevault.core.protocol.AuditServices;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,10 +69,10 @@ public final class Main {
         }
     }
 
-    private static AuditLog prepareAuditLog(AppConfig config) throws AuditFailureException {
+    private static AuditServices auditServicesFor(AppConfig config) throws AuditFailureException {
         reportAuditChain(AuditLogFactory.createInspector(config).inspect());
 
-        return AuditLogFactory.createLog(config, Clock.systemUTC());
+        return AuditLogFactory.createServices(config, Clock.systemUTC());
     }
 
     private static void reportAuditChain(AuditVerification verification) {
@@ -91,7 +91,7 @@ public final class Main {
         CoreServer server;
         try {
             checkDatabase(config);
-            server = CoreServer.open(config, prepareAuditLog(config));
+            server = CoreServer.open(config, auditServicesFor(config));
         } finally {
             config.getKeystorePassword().wipe();
         }

@@ -9,15 +9,18 @@ import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.Optional;
 
+import mx.uv.fei.securevault.core.domain.Decision;
 import mx.uv.fei.securevault.core.domain.Folio;
 import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.domain.Username;
 import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.order.OrderRefusedException;
 import mx.uv.fei.securevault.core.order.OrderTampering;
+import mx.uv.fei.securevault.core.order.RecordingDecisionWrite;
 import mx.uv.fei.securevault.core.order.RecordingOrderWrite;
 import mx.uv.fei.securevault.core.protocol.Action;
 import mx.uv.fei.securevault.core.protocol.AuditFailureException;
+import mx.uv.fei.securevault.core.protocol.DecisionRejection;
 import mx.uv.fei.securevault.core.protocol.OrderRejection;
 import mx.uv.fei.securevault.core.protocol.PermissionDenial;
 import mx.uv.fei.securevault.core.protocol.SessionRejection;
@@ -48,6 +51,14 @@ public class AuditLogTest {
     private static final String ORDER_TAMPERED_DETAIL =
             "reason=DOCUMENT_HASH_MISMATCH folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d traceId=0A1B2C3D";
     private static final int NO_ENTRIES = 0;
+    private static final String DECISION_DETAIL =
+            "folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d decidedAt=2026-12-11T17:05:00.123Z";
+    private static final String DECISION_REJECTED_DETAIL =
+            "reason=BAD_TOTP folio=9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d traceId=0A1B2C3D";
+    private static final String BAD_TOTP_REASON = "BAD_TOTP";
+
+    private static final int VIEW_LIMIT = 200;
+    private static final String VIEW_LIMIT_DETAIL = "limit=200";
 
     private RecordingAuditAppender appender;
     private AuditLog auditLog;
@@ -110,6 +121,100 @@ public class AuditLogTest {
         attemptOrder(refusedWrite());
 
         assertEquals(NO_ENTRIES, appender.entryCount());
+    }
+
+    @Test
+    public void recordDecision_Approval_UsesOrderApprovedAction() throws Exception {
+        auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, decisionWrite(Decision.APPROVE));
+
+        assertEquals(AuditAction.ORDER_APPROVED.getDatabaseValue(), appender.onlyEntry().getAction());
+    }
+
+    @Test
+    public void recordDecision_Rejection_UsesOrderDeclinedAction() throws Exception {
+        auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, decisionWrite(Decision.REJECT));
+
+        assertEquals(AuditAction.ORDER_DECLINED.getDatabaseValue(), appender.onlyEntry().getAction());
+    }
+
+    @Test
+    public void recordDecision_Approval_RecordsFolioAndDecisionTime() throws Exception {
+        auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, decisionWrite(Decision.APPROVE));
+
+        assertEquals(DECISION_DETAIL, appender.onlyEntry().getDetail());
+    }
+
+    @Test
+    public void recordDecision_Approval_RunsWrite() throws Exception {
+        RecordingDecisionWrite write = decisionWrite(Decision.APPROVE);
+        auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, write);
+
+        assertTrue(write.isWritten());
+    }
+
+    @Test
+    public void recordDecision_RefusedWrite_AppendsNothing() throws Exception {
+        RecordingDecisionWrite write = new RecordingDecisionWrite(Folio.of(FOLIO), Decision.APPROVE,
+                Optional.of(OrderRefusal.ORDER_NOT_PENDING));
+        attemptDecision(write);
+
+        assertEquals(NO_ENTRIES, appender.entryCount());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_UsesAuditLogViewedAction() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(AuditAction.AUDIT_LOG_VIEWED.getDatabaseValue(), appender.onlyEntry().getAction());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsViewer() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(Optional.of(USER), appender.onlyEntry().getUser());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsSourceIp() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(TestAuditEntries.SOURCE_IP, appender.onlyEntry().getSourceIp());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsSuccess() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(AuditResult.SUCCESS.getDatabaseValue(), appender.onlyEntry().getResult());
+    }
+
+    @Test
+    public void auditLogViewed_AnySession_RecordsLimit() throws Exception {
+        auditLog.auditLogViewed(TestAuditEntries.SOURCE_IP, session, VIEW_LIMIT);
+
+        assertEquals(VIEW_LIMIT_DETAIL, appender.onlyEntry().getDetail());
+    }
+
+    @Test
+    public void decisionRejected_BadTotp_UsesDecisionRejectedAction() throws Exception {
+        auditLog.decisionRejected(TestAuditEntries.SOURCE_IP, badTotpRejection(), TRACE_ID);
+
+        assertEquals(AuditAction.DECISION_REJECTED.getDatabaseValue(), appender.onlyEntry().getAction());
+    }
+
+    @Test
+    public void decisionRejected_BadTotp_RecordsReasonFolioAndTrace() throws Exception {
+        auditLog.decisionRejected(TestAuditEntries.SOURCE_IP, badTotpRejection(), TRACE_ID);
+
+        assertEquals(DECISION_REJECTED_DETAIL, appender.onlyEntry().getDetail());
+    }
+
+    @Test
+    public void decisionRejected_BadTotp_IsDenied() throws Exception {
+        auditLog.decisionRejected(TestAuditEntries.SOURCE_IP, badTotpRejection(), TRACE_ID);
+
+        assertEquals(AuditResult.DENIED.getDatabaseValue(), appender.onlyEntry().getResult());
     }
 
     @Test
@@ -310,5 +415,18 @@ public class AuditLogTest {
 
     private static OrderRejection signatureRejection() {
         return new OrderRejection(Username.of(USER), Folio.of(FOLIO), OrderRefusal.INVALID_SIGNATURE);
+    }
+
+    private static RecordingDecisionWrite decisionWrite(Decision decision) {
+        return new RecordingDecisionWrite(Folio.of(FOLIO), decision, Optional.empty());
+    }
+
+    private static DecisionRejection badTotpRejection() {
+        return new DecisionRejection(Username.of(USER), Folio.of(FOLIO), BAD_TOTP_REASON);
+    }
+
+    private void attemptDecision(RecordingDecisionWrite write) {
+        assertThrows(OrderRefusedException.class,
+                () -> auditLog.recordDecision(TestAuditEntries.SOURCE_IP, session, write));
     }
 }
