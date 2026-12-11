@@ -2,6 +2,8 @@ package mx.uv.fei.securevault.core.protocol;
 
 
 import mx.uv.fei.securevault.core.domain.Username;
+import mx.uv.fei.securevault.core.order.OrderRefusedException;
+import mx.uv.fei.securevault.core.order.OrderWrite;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 
 
@@ -18,4 +20,9 @@ public interface AuditTrail {
     void permissionDenied(String sourceIp, PermissionDenial denial, String traceId) throws AuditFailureException;
 
     void logoutSucceeded(String sourceIp, SessionClaims session) throws AuditFailureException;
+
+    void storeOrder(String sourceIp, SessionClaims session, OrderWrite write)
+            throws AuditFailureException, OrderRefusedException;
+
+    void orderRejected(String sourceIp, OrderRejection rejection, String traceId) throws AuditFailureException;
 }

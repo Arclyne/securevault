@@ -21,6 +21,7 @@ public final class FieldCipher {
     public static final int TAG_BYTES = TAG_BITS / Byte.SIZE;
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final String TOO_SHORT_MESSAGE = "Encrypted field is shorter than its IV and tag";
+    private static final String UNEXPECTED_LENGTH_MESSAGE = "Cipher wrote a different length than it announced";
 
     private final SecretKey key;
     private final SecureRandom random;
@@ -33,9 +34,12 @@ public final class FieldCipher {
     public byte[] encrypt(byte[] plaintext, FieldLocation location) throws GeneralSecurityException {
         byte[] iv = new byte[IV_BYTES];
         random.nextBytes(iv);
-        byte[] ciphertext = cipherFor(Cipher.ENCRYPT_MODE, iv, location).doFinal(plaintext);
-        byte[] sealed = Arrays.copyOf(iv, IV_BYTES + ciphertext.length);
-        System.arraycopy(ciphertext, 0, sealed, IV_BYTES, ciphertext.length);
+        Cipher cipher = cipherFor(Cipher.ENCRYPT_MODE, iv, location);
+        byte[] sealed = Arrays.copyOf(iv, IV_BYTES + cipher.getOutputSize(plaintext.length));
+        int written = cipher.doFinal(plaintext, 0, plaintext.length, sealed, IV_BYTES);
+        if (written != sealed.length - IV_BYTES) {
+            throw new GeneralSecurityException(UNEXPECTED_LENGTH_MESSAGE);
+        }
 
         return sealed;
     }

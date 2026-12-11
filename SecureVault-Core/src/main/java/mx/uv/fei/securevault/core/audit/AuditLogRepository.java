@@ -52,10 +52,22 @@ public final class AuditLogRepository {
         this.connectionFactory = connectionFactory;
     }
 
+    Connection openConnection() throws SQLException {
+        return connectionFactory.open();
+    }
+
     public Optional<AuditLogRecord> findLatestRecord() throws SQLException {
+        Optional<AuditLogRecord> latestRecord;
+        try (Connection connection = connectionFactory.open()) {
+            latestRecord = findLatestRecord(connection);
+        }
+
+        return latestRecord;
+    }
+
+    Optional<AuditLogRecord> findLatestRecord(Connection connection) throws SQLException {
         Optional<AuditLogRecord> latestRecord = Optional.empty();
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_FIND_LATEST_ENTRY);
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_LATEST_ENTRY);
              ResultSet rows = statement.executeQuery()) {
             if (rows.next()) {
                 latestRecord = Optional.of(readRecord(rows));
@@ -65,17 +77,17 @@ public final class AuditLogRepository {
         return latestRecord;
     }
 
-    public void insert(AuditLogEntry entry, String previousHash, String currentHash) throws SQLException {
-        try (Connection connection = connectionFactory.open();
-             PreparedStatement statement = connection.prepareStatement(SQL_INSERT_ENTRY)) {
+    void insert(Connection connection, ChainLink link) throws SQLException {
+        AuditLogEntry entry = link.getEntry();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_INSERT_ENTRY)) {
             statement.setTimestamp(TIMESTAMP_PARAMETER, Timestamp.from(entry.getTimestamp()), utcCalendar());
             bindUser(statement, entry.getUser());
             statement.setString(SOURCE_IP_PARAMETER, entry.getSourceIp());
             statement.setString(ACTION_PARAMETER, entry.getAction());
             statement.setString(RESULT_PARAMETER, entry.getResult());
             statement.setString(DETAIL_PARAMETER, entry.getDetail());
-            statement.setString(PREVIOUS_HASH_PARAMETER, previousHash);
-            statement.setString(CURRENT_HASH_PARAMETER, currentHash);
+            statement.setString(PREVIOUS_HASH_PARAMETER, link.getPreviousHash());
+            statement.setString(CURRENT_HASH_PARAMETER, link.getCurrentHash());
             statement.executeUpdate();
         }
     }

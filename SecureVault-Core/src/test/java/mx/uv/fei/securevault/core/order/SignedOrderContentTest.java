@@ -5,11 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.PublicKey;
-import java.security.cert.CertificateFactory;
-import java.util.Base64;
 import java.util.Collections;
 
 import mx.uv.fei.securevault.core.domain.Amount;
@@ -42,13 +38,6 @@ public class SignedOrderContentTest {
     private static final String ACCENTED_NAME = "Recibo P\u00e9rez.pdf";
     private static final String ACCENTED_NAME_LINE = "UmVjaWJvIFDDqXJlei5wZGY=";
     private static final String CHANGED_DESCRIPTION = "Pago de factura 13\nmarzo";
-    private static final String CERTIFICATE_RESOURCE = "/certificates/operador1.cer";
-    private static final String CERTIFICATE_TYPE = "X.509";
-    private static final String FIXED_SIGNATURE =
-            "gDYvFO5A2qMDKrmkYVWoyNdWpYFWP6TFnxiNv5w2i2aYnMUahjLyQmRcX7f/TMHlnXw7C1H7fi2Xr/a36G70vU"
-            + "Qfw2MgyMxoMmiSCo8SM8d6FeWTd1VHAVXQJg2UYBif4OqC6qnGk+kvAplYFTq/hkAVF0k4c4E/wPX5gwdV7FQ0"
-            + "2RZJlnbTeQmo6PhLmPi/cZpeWe8wzsa3EuycNBJGk37XiFxxA3wpippey+Qk/DtPpDHCG9Hblt1sZ45ecVDhc2"
-            + "G+ARB6BWdDzE3yACWQBJx3VtOwx9N1MCI7rAiC/QhVeOpGjJnpakGtXFPJB+wuPJHUv0WqzSyyULABovyxqw==";
     private static final String NEWLINE = "\n";
     private static final String ORDER_LINES = CONTEXT_LINE + NEWLINE + FOLIO_LINE + NEWLINE + AMOUNT_LINE + NEWLINE
             + BENEFICIARY_LINE + NEWLINE + DESCRIPTION_LINE + NEWLINE + CREATED_AT_LINE;
@@ -99,9 +88,9 @@ public class SignedOrderContentTest {
     @Test
     public void of_FixedVector_VerifiesWithCertificateKey() throws Exception {
         byte[] content = SignedOrderContent.of(TestOrders.withDocuments(TestDocuments.pdf()));
-        OrderSignature signature = OrderSignature.of(Base64.getDecoder().decode(FIXED_SIGNATURE));
+        OrderSignature signature = TestOrders.fixedSignature();
 
-        assertTrue(new SignatureVerifier().verify(certificateKey(), content, signature));
+        assertTrue(new SignatureVerifier().verify(TestOrders.certificateKey(), content, signature));
     }
 
     private static NewOrder orderWithDescription(String description) {
@@ -109,15 +98,6 @@ public class SignedOrderContentTest {
                 Beneficiary.of(TestOrders.BENEFICIARY), Description.of(description),
                 OrderTimestamp.of(TestOrders.CREATED_AT),
                 SupportingDocuments.of(Collections.singletonList(TestDocuments.pdf())));
-    }
-
-    private static PublicKey certificateKey() throws Exception {
-        PublicKey key;
-        try (InputStream input = SignedOrderContentTest.class.getResourceAsStream(CERTIFICATE_RESOURCE)) {
-            key = CertificateFactory.getInstance(CERTIFICATE_TYPE).generateCertificate(input).getPublicKey();
-        }
-
-        return key;
     }
 
     private static String textOf(byte[] content) {

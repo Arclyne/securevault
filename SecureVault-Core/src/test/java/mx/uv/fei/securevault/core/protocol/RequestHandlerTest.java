@@ -13,6 +13,7 @@ import java.util.EnumMap;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import mx.uv.fei.securevault.core.config.TestAppConfigBuilder;
+import mx.uv.fei.securevault.core.order.OrderRefusal;
 import mx.uv.fei.securevault.core.security.MessageAuthenticator;
 import mx.uv.fei.securevault.core.security.TestHashers;
 import mx.uv.fei.securevault.core.security.TestTotp;
@@ -21,6 +22,7 @@ import mx.uv.fei.securevault.core.session.SessionAuthenticator;
 import mx.uv.fei.securevault.core.session.SessionProblem;
 import mx.uv.fei.securevault.core.session.TestSessions;
 import mx.uv.fei.securevault.core.session.TokenCodec;
+import mx.uv.fei.securevault.core.user.AccountSummary;
 import mx.uv.fei.securevault.core.user.InMemoryCredentialStore;
 import mx.uv.fei.securevault.core.user.LoginService;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +47,7 @@ public class RequestHandlerTest {
     private static final String LOGOUT_BODY = "{\"action\":\"LOGOUT\"}";
     private static final String FORGED_TOKEN_LOGOUT_BODY = "{\"action\":\"LOGOUT\",\"token\":\"a.b.c\"}";
     private static final String THIRD_NONCE = "a1b2c3d4-0000-4000-8000-000000000003";
+    private static final String CREATE_ORDER_BODY = "{\"action\":\"CREATE_ORDER\"}";
 
     private RequestHandler requestHandler;
     private RecordingAuditTrail auditTrail;
@@ -391,6 +394,87 @@ public class RequestHandlerTest {
         assertEquals(SessionProblem.REVOKED, trail.getSessionRejections().get(0).getFailure().getProblem());
     }
 
+    @Test
+    public void handle_CreateOrderWithAuthorizerToken_ReturnsPermissionCode() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+        String line = signedLine(createOrderBody(TestSessions.AUTHORIZER), FIRST_NONCE);
+
+        JsonObject response = responseOf(stubbedHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.PERMISSION.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_CreateOrderWithAuthorizerToken_AuditsDeniedAction() throws Exception {
+        RecordingAuditTrail trail = new RecordingAuditTrail();
+        RequestHandler stubbedHandler = stubbedHandler(trail, LARGE_NONCE_CAP);
+
+        stubbedHandler.handle(signedLine(createOrderBody(TestSessions.AUTHORIZER), FIRST_NONCE), SOURCE_IP);
+
+        assertEquals(Action.CREATE_ORDER, trail.getPermissionDenials().get(0).getAction());
+    }
+
+    @Test
+    public void handle_CreateOrderWithOperatorToken_ReachesHandler() throws Exception {
+        RequestHandler stubbedHandler = stubbedHandler(new RecordingAuditTrail(), LARGE_NONCE_CAP);
+        String body = createOrderBody(TestSessions.OPERATOR);
+
+        JsonObject response = responseOf(stubbedHandler.handle(signedLine(body, FIRST_NONCE), SOURCE_IP));
+
+        assertEquals(ResponseStatus.OK.getProtocolValue(), response.get(ResponseFactory.STATUS_FIELD).getAsString());
+    }
+
+    @Test
+    public void handle_OrderWithInvalidSignature_ReturnsIntegrityCode() throws Exception {
+        RequestHandler refusingHandler = orderRefusingHandler(new RecordingAuditTrail(),
+                OrderRefusal.INVALID_SIGNATURE);
+        String line = signedLine(createOrderBody(TestSessions.OPERATOR), FIRST_NONCE);
+
+        JsonObject response = responseOf(refusingHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTEGRITY.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_OrderWithInvalidSignature_ClosesConnection() throws Exception {
+        RequestHandler refusingHandler = orderRefusingHandler(new RecordingAuditTrail(),
+                OrderRefusal.INVALID_SIGNATURE);
+        String line = signedLine(createOrderBody(TestSessions.OPERATOR), FIRST_NONCE);
+
+        RequestOutcome outcome = refusingHandler.handle(line, SOURCE_IP);
+
+        assertFalse(outcome.isConnectionKept());
+    }
+
+    @Test
+    public void handle_OrderWithoutPublicKey_ReturnsInternalCode() throws Exception {
+        RequestHandler refusingHandler = orderRefusingHandler(new RecordingAuditTrail(),
+                OrderRefusal.PUBLIC_KEY_UNAVAILABLE);
+        String line = signedLine(createOrderBody(TestSessions.OPERATOR), FIRST_NONCE);
+
+        JsonObject response = responseOf(refusingHandler.handle(line, SOURCE_IP));
+
+        assertEquals(ErrorCategory.INTERNAL.getCode(), response.get(ResponseFactory.CODE_FIELD).getAsInt());
+    }
+
+    @Test
+    public void handle_OrderWithoutPublicKey_AuditsOrderRejection() throws Exception {
+        RecordingAuditTrail trail = new RecordingAuditTrail();
+        RequestHandler refusingHandler = orderRefusingHandler(trail, OrderRefusal.PUBLIC_KEY_UNAVAILABLE);
+        String line = signedLine(createOrderBody(TestSessions.OPERATOR), FIRST_NONCE);
+
+        refusingHandler.handle(line, SOURCE_IP);
+
+        assertEquals(OrderRefusal.PUBLIC_KEY_UNAVAILABLE, trail.getOrderRejections().get(0).getReason());
+    }
+
+    private static String createOrderBody(AccountSummary account) throws Exception {
+        JsonObject body = JsonParser.parseString(CREATE_ORDER_BODY).getAsJsonObject();
+        body.addProperty(SessionGate.TOKEN_FIELD, sessionCodec().issue(account).getToken().getValue());
+
+        return body.toString();
+    }
+
     private String loggedInToken(RequestHandler sessionHandler) throws Exception {
         JsonObject body = new JsonObject();
         body.addProperty(ActionParser.ACTION_FIELD, Action.LOGIN.getProtocolValue());
@@ -412,6 +496,7 @@ public class RequestHandlerTest {
         handlers.put(Action.LOGIN, new LoginHandler(new LoginService(accounts, TestHashers.standard(),
                 TestTotp.secondFactor(), clock), codec, trail));
         handlers.put(Action.LOGOUT, new LogoutHandler(revocations, trail));
+        handlers.put(Action.CREATE_ORDER, (request, context) -> new JsonObject());
         SessionGate sessionGate = new SessionGate(new SessionAuthenticator(codec, revocations, accounts));
 
         return new RequestHandler(new ProxyAuthenticator(TestProxySigner.keyId(),
@@ -437,6 +522,15 @@ public class RequestHandlerTest {
     }
 
     private RequestHandler stubbedHandler(AuditTrail trail, int nonceCap) throws Exception {
+        return handlerWithActions(trail, nonceCap, TestHandlers.complete());
+    }
+
+    private RequestHandler orderRefusingHandler(AuditTrail trail, OrderRefusal reason) throws Exception {
+        return handlerWithActions(trail, LARGE_NONCE_CAP, TestHandlers.refusingOrders(reason));
+    }
+
+    private RequestHandler handlerWithActions(AuditTrail trail, int nonceCap, EnumMap<Action, ActionHandler> handlers)
+            throws Exception {
         ProxyAuthenticator authenticator = new ProxyAuthenticator(TestProxySigner.keyId(),
                 new MessageAuthenticator(TestProxySigner.key()));
         ReplayGuard replayGuard = new ReplayGuard(new MutableClock(Instant.ofEpochSecond(NOW)),
@@ -446,7 +540,7 @@ public class RequestHandlerTest {
                 new InMemoryRevocationStore(), new InMemoryCredentialStore()));
 
         return new RequestHandler(authenticator, replayGuard, sessionGate,
-                new RequestDispatcher(TestHandlers.complete()), new TraceIdGenerator(), trail);
+                new RequestDispatcher(handlers), new TraceIdGenerator(), trail);
     }
 
     private RequestHandler handlerWith(AuditTrail trail) throws Exception {

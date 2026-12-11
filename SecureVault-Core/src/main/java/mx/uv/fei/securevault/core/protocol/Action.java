@@ -3,11 +3,14 @@ package mx.uv.fei.securevault.core.protocol;
 
 import java.util.Optional;
 
+import mx.uv.fei.securevault.core.domain.Role;
+
 
 public enum Action {
     PING("PING", Access.open()),
     LOGIN("LOGIN", Access.open()),
-    LOGOUT("LOGOUT", Access.anyRole());
+    LOGOUT("LOGOUT", Access.anyRole()),
+    CREATE_ORDER("CREATE_ORDER", Access.onlyFor(Role.OPERATOR));
 
     private final String protocolValue;
     private final Access access;

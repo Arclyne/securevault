@@ -1,6 +1,9 @@
 package mx.uv.fei.securevault.core.domain;
 
 
+import java.security.GeneralSecurityException;
+
+
 public final class SupportingDocument {
 
     public static final int BYTES_PER_MEBIBYTE = 1024 * 1024;
@@ -56,6 +59,10 @@ public final class SupportingDocument {
 
     public byte[] getContent() {
         return content.clone();
+    }
+
+    public byte[] encryptWith(ContentEncryptor encryptor) throws GeneralSecurityException {
+        return encryptor.encrypt(content);
     }
 
     public int getSize() {

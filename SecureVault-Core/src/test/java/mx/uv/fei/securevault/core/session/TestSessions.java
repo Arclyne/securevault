@@ -17,6 +17,8 @@ public final class TestSessions {
     public static final long OPERATOR_ID = 1L;
     public static final AccountSummary OPERATOR = new AccountSummary(OPERATOR_ID,
             Username.of(InMemoryCredentialStore.ACTIVE_USER), Role.OPERATOR);
+    public static final AccountSummary AUTHORIZER = new AccountSummary(InMemoryCredentialStore.AUTHORIZER_ID,
+            Username.of(InMemoryCredentialStore.AUTHORIZER), Role.AUTHORIZER);
 
     private TestSessions() {
     }

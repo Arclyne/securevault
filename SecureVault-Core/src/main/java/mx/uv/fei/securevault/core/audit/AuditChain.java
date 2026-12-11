@@ -3,12 +3,21 @@ package mx.uv.fei.securevault.core.audit;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 
 public final class AuditChain implements AuditEntryAppender {
 
+    private static final Logger log = LoggerFactory.getLogger(AuditChain.class);
+    private static final String ANCHOR_NOT_SAVED_MESSAGE =
+            "Audit entry committed but the anchor file could not be updated";
+    private static final String ROLLBACK_FAILED_MESSAGE =
+            "Rollback failed; closing the connection discards the transaction";
     private static final String ANCHOR_MISMATCH_MESSAGE =
             "Audit anchor does not match the latest entry; refusing to extend a tampered chain";
 
@@ -24,12 +33,68 @@ public final class AuditChain implements AuditEntryAppender {
 
     @Override
     public synchronized String append(AuditLogEntry entry) throws SQLException, IOException, GeneralSecurityException {
-        Optional<AuditLogRecord> latestRecord = repository.findLatestRecord();
+        String currentHash;
+        try (Connection connection = repository.openConnection()) {
+            currentHash = link(connection, entry);
+        }
+        saveAnchorAfterCommit(currentHash);
+
+        return currentHash;
+    }
+
+    @Override
+    public synchronized <E extends Exception> String appendAfter(AuditedTransaction<E> transaction)
+            throws SQLException, IOException, GeneralSecurityException, E {
+        String currentHash;
+        try (Connection connection = repository.openConnection()) {
+            currentHash = commitWithEntry(connection, transaction);
+        }
+        saveAnchorAfterCommit(currentHash);
+
+        return currentHash;
+    }
+
+    private <E extends Exception> String commitWithEntry(Connection connection, AuditedTransaction<E> transaction)
+            throws SQLException, IOException, GeneralSecurityException, E {
+        connection.setAutoCommit(false);
+        boolean committed = false;
+        String currentHash;
+        try {
+            currentHash = link(connection, transaction.run(connection));
+            connection.commit();
+            committed = true;
+        } finally {
+            if (!committed) {
+                rollbackQuietly(connection);
+            }
+        }
+
+        return currentHash;
+    }
+
+    private void saveAnchorAfterCommit(String currentHash) {
+        try {
+            anchor.saveLatestHash(currentHash);
+        } catch (IOException e) {
+            log.error(ANCHOR_NOT_SAVED_MESSAGE, e);
+        }
+    }
+
+    private static void rollbackQuietly(Connection connection) {
+        try {
+            connection.rollback();
+        } catch (SQLException e) {
+            log.warn(ROLLBACK_FAILED_MESSAGE, e);
+        }
+    }
+
+    private String link(Connection connection, AuditLogEntry entry)
+            throws SQLException, IOException, GeneralSecurityException {
+        Optional<AuditLogRecord> latestRecord = repository.findLatestRecord(connection);
         requireAnchorMatches(latestRecord, anchor.readLatestHash());
         String previousHash = latestRecord.map(AuditLogRecord::getCurrentHash).orElse(AuditEntryHasher.GENESIS_HASH);
         String currentHash = hasher.hash(entry, previousHash);
-        repository.insert(entry, previousHash, currentHash);
-        anchor.saveLatestHash(currentHash);
+        repository.insert(connection, new ChainLink(entry, previousHash, currentHash));
 
         return currentHash;
     }

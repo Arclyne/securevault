@@ -3,17 +3,25 @@ package mx.uv.fei.securevault.core.audit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.TimeZone;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import mx.uv.fei.securevault.core.config.AppConfig;
@@ -25,6 +33,8 @@ import mx.uv.fei.securevault.core.protocol.AuditFailureException;
 import mx.uv.fei.securevault.core.protocol.ErrorCategory;
 import mx.uv.fei.securevault.core.protocol.LoginFailure;
 import mx.uv.fei.securevault.core.protocol.LoginFailureReason;
+import mx.uv.fei.securevault.core.session.RevokedTokenRepository;
+import mx.uv.fei.securevault.core.user.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,6 +56,14 @@ public class AuditChainDatabaseTest {
     private static final String ACCENTED_CHARACTER = "á";
     private static final long NO_PREVIOUS_ID = 0L;
     private static final int APPENDED_ENTRIES = 3;
+    private static final String SQL_REVOKE_TOKEN =
+            "INSERT INTO tokens_revocados (jti, usuario_id, expira_en) VALUES (?, ?, ?)";
+    private static final int TOKEN_ID_PARAMETER = 1;
+    private static final int USER_ID_PARAMETER = 2;
+    private static final int EXPIRES_AT_PARAMETER = 3;
+    private static final String SEEDED_USER = "operador1";
+    private static final String WORK_FAILED_MESSAGE = "The audited work failed";
+    private static final String TEMPORARY_ANCHOR_FILE = "security-log.anchor.tmp";
 
     @TempDir
     Path folder;
@@ -56,6 +74,7 @@ public class AuditChainDatabaseTest {
     private AuditAnchor anchor;
     private AuditChain chain;
     private AuditChainVerifier verifier;
+    private DatabaseConnectionFactory connectionFactory;
     private String startHash;
     private long startId;
 
@@ -64,7 +83,8 @@ public class AuditChainDatabaseTest {
         assumeTrue(hasVariable(AppConfigLoader.DB_PASSWORD_VARIABLE)
                 && hasVariable(AppConfigLoader.SECURITY_LOG_KEY_VARIABLE), SKIP_MESSAGE);
         config = AppConfigLoader.load(CONFIG_FILE, TestEnvironment::readWithTestDefaults);
-        repository = new AuditLogRepository(new DatabaseConnectionFactory(config));
+        connectionFactory = new DatabaseConnectionFactory(config);
+        repository = new AuditLogRepository(connectionFactory);
         AuditEntryHasher hasher = new AuditEntryHasher(config.getSecurityLogKey());
         anchor = new AuditAnchor(folder.resolve(ANCHOR_FILE));
         chain = new AuditChain(repository, hasher, anchor);
@@ -216,6 +236,143 @@ public class AuditChainDatabaseTest {
         AuditVerification verification = inspector().inspect();
 
         assertEquals(AuditChainStatus.ENTRIES_MISSING_AT_END, verification.getStatus());
+    }
+
+    @Test
+    public void appendAfter_CompletedWork_CommitsWork() throws Exception {
+        String tokenId = UUID.randomUUID().toString();
+        chain.appendAfter(connection -> revokeIn(connection, tokenId));
+
+        assertTrue(revocations().isRevoked(tokenId));
+    }
+
+    @Test
+    public void appendAfter_CompletedWork_KeepsOwnEntriesIntact() throws Exception {
+        chain.appendAfter(connection -> revokeIn(connection, UUID.randomUUID().toString()));
+
+        AuditVerification verification = verifier.verifyFrom(startHash, ownRecords(), anchor.readLatestHash());
+
+        assertEquals(AuditChainStatus.INTACT, verification.getStatus());
+    }
+
+    @Test
+    public void appendAfter_CompletedWork_SavesAnchor() throws Exception {
+        String hash = chain.appendAfter(connection -> revokeIn(connection, UUID.randomUUID().toString()));
+
+        assertEquals(Optional.of(hash), anchor.readLatestHash());
+    }
+
+    @Test
+    public void appendAfter_FailedWork_RollsBackWork() throws Exception {
+        String tokenId = UUID.randomUUID().toString();
+        attempt(connection -> {
+            revokeIn(connection, tokenId);
+            throw new SQLException(WORK_FAILED_MESSAGE);
+        });
+
+        assertFalse(revocations().isRevoked(tokenId));
+    }
+
+    @Test
+    public void appendAfter_FailedWork_AppendsNothing() throws Exception {
+        attempt(connection -> {
+            revokeIn(connection, UUID.randomUUID().toString());
+            throw new SQLException(WORK_FAILED_MESSAGE);
+        });
+
+        assertEquals(startHash, latestHash());
+    }
+
+    @Test
+    public void appendAfter_AnchorNotInChain_RollsBackWork() throws Exception {
+        String tokenId = UUID.randomUUID().toString();
+        anchor.saveLatestHash(FOREIGN_HASH);
+        attempt(connection -> revokeIn(connection, tokenId));
+
+        assertFalse(revocations().isRevoked(tokenId));
+    }
+
+    @Test
+    public void appendAfter_AnchorNotInChain_ThrowsIllegalStateException() throws Exception {
+        anchor.saveLatestHash(FOREIGN_HASH);
+
+        assertThrows(IllegalStateException.class,
+                () -> chain.appendAfter(connection -> revokeIn(connection, UUID.randomUUID().toString())));
+    }
+
+    @Test
+    public void appendAfter_AnchorUnwritable_CommitsWork() throws Exception {
+        String tokenId = UUID.randomUUID().toString();
+        blockAnchorWrites();
+        chain.appendAfter(connection -> revokeIn(connection, tokenId));
+
+        assertTrue(revocations().isRevoked(tokenId));
+    }
+
+    @Test
+    public void appendAfter_AnchorUnwritable_KeepsPreviousAnchor() throws Exception {
+        Optional<String> previousAnchor = anchor.readLatestHash();
+        blockAnchorWrites();
+        chain.appendAfter(connection -> revokeIn(connection, UUID.randomUUID().toString()));
+
+        assertEquals(previousAnchor, anchor.readLatestHash());
+    }
+
+    @Test
+    public void append_AnchorUnwritable_ReturnsStoredHash() throws Exception {
+        blockAnchorWrites();
+        String hash = chain.append(TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL));
+
+        assertEquals(hash, latestHash());
+    }
+
+    @Test
+    public void appendAfter_WorkClosesConnection_KeepsWorkFailure() throws Exception {
+        Optional<Exception> failure = attempt(connection -> {
+            connection.close();
+            throw new SQLException(WORK_FAILED_MESSAGE);
+        });
+
+        assertEquals(Optional.of(WORK_FAILED_MESSAGE), failure.map(Exception::getMessage));
+    }
+
+    private void blockAnchorWrites() throws IOException {
+        Files.createDirectory(folder.resolve(TEMPORARY_ANCHOR_FILE));
+    }
+
+    private Optional<Exception> attempt(AuditedTransaction<SQLException> transaction) throws Exception {
+        Optional<Exception> failure = Optional.empty();
+        try {
+            chain.appendAfter(transaction);
+        } catch (SQLException | IllegalStateException e) {
+            failure = Optional.of(e);
+        }
+
+        return failure;
+    }
+
+    private AuditLogEntry revokeIn(Connection connection, String tokenId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(SQL_REVOKE_TOKEN)) {
+            statement.setString(TOKEN_ID_PARAMETER, tokenId);
+            statement.setLong(USER_ID_PARAMETER, seededUserId());
+            statement.setTimestamp(EXPIRES_AT_PARAMETER, Timestamp.from(TestAuditEntries.TIMESTAMP));
+            statement.executeUpdate();
+        }
+
+        return TestAuditEntries.entryWithDetail(TestAuditEntries.DETAIL);
+    }
+
+    private long seededUserId() throws SQLException {
+        return new UserRepository(connectionFactory).findCredentials(Username.of(SEEDED_USER))
+                .orElseThrow(IllegalStateException::new).getId();
+    }
+
+    private RevokedTokenRepository revocations() {
+        return new RevokedTokenRepository(connectionFactory);
+    }
+
+    private String latestHash() throws SQLException {
+        return repository.findLatestRecord().map(AuditLogRecord::getCurrentHash).orElse(AuditEntryHasher.GENESIS_HASH);
     }
 
     private AuditChainInspector inspector() {

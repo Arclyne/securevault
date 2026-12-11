@@ -9,4 +9,7 @@ import java.sql.SQLException;
 public interface AuditEntryAppender {
 
     String append(AuditLogEntry entry) throws SQLException, IOException, GeneralSecurityException;
+
+    <E extends Exception> String appendAfter(AuditedTransaction<E> transaction)
+            throws SQLException, IOException, GeneralSecurityException, E;
 }

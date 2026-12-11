@@ -3,6 +3,7 @@ package mx.uv.fei.securevault.core.domain;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
@@ -17,6 +18,7 @@ public class SupportingDocumentTest {
     private static final byte[] GIF_CONTENT = "GIF89a test".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] SHORTER_THAN_MAGIC = {0x25, 0x50};
     private static final byte CHANGED_BYTE = 0x00;
+    private static final byte[] ENCRYPTED_MARKER = {0x07};
     private static final int FIRST_BYTE = 0;
 
     @Test
@@ -90,6 +92,20 @@ public class SupportingDocumentTest {
         document.getContent()[FIRST_BYTE] = CHANGED_BYTE;
 
         assertArrayEquals(TestDocuments.pdfContent(), document.getContent());
+    }
+
+    @Test
+    public void encryptWith_AnyEncryptor_ReturnsItsResult() throws Exception {
+        byte[] encrypted = TestDocuments.pdf().encryptWith(content -> ENCRYPTED_MARKER);
+
+        assertSame(ENCRYPTED_MARKER, encrypted);
+    }
+
+    @Test
+    public void encryptWith_AnyEncryptor_ReceivesContent() throws Exception {
+        byte[] received = TestDocuments.pdf().encryptWith(content -> content.clone());
+
+        assertArrayEquals(TestDocuments.pdfContent(), received);
     }
 
     @Test

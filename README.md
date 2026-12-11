@@ -61,3 +61,25 @@ El operador firma con SHA256withRSA, usando la llave privada de su `.p12`, un co
 | Firma | Base64 estándar de los bytes de la firma (256 bytes con RSA-2048) |
 
 `SignedOrderContentTest` trae un ejemplo completo con el contenido exacto que se firma.
+
+## Crear una orden (`CREATE_ORDER`)
+
+Solo para el rol OPERADOR. Además de `action` y `token`, la petición lleva:
+
+| Campo | Contenido |
+|---|---|
+| `folio`, `amount`, `beneficiary`, `description`, `createdAt` | Texto JSON con las reglas de la tabla anterior. `amount` va entre comillas: `"1500"` |
+| `documents` | Arreglo de 1 a 3 objetos `{"name": ..., "content": ...}`, con `content` en Base64 |
+| `requesterSignature` | La firma en Base64 |
+
+- El Base64 es el estándar con relleno `=`, sin saltos de línea. Otra forma de escribir los mismos bytes se rechaza.
+- `createdAt` debe estar a 5 minutos o menos de la hora del Core.
+- Respuesta: `{"status":"OK","data":{"message":"ORDER_CREATED","folio":"..."}}`.
+
+| Código | Cuándo |
+|---|---|
+| 100 | Token inválido, revocado o de una cuenta que cambió |
+| 200 | El rol no es OPERADOR |
+| 300 | Un campo no cumple su regla, el folio ya existe o `createdAt` está fuera de rango |
+| 400 | La firma no se verifica con la llave pública del usuario; el Core cierra la conexión |
+| 500 | El usuario no tiene llave pública cargada, o falló la base o la bitácora |

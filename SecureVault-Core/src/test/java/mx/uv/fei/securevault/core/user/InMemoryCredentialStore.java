@@ -23,6 +23,8 @@ public final class InMemoryCredentialStore implements CredentialStore {
     public static final String INACTIVE_USER = "operador9";
     public static final String USER_WITHOUT_TOTP = "operador2";
     public static final String USER_WITH_COPIED_SECRET = "operador3";
+    public static final String AUTHORIZER = "autorizador1";
+    public static final long AUTHORIZER_ID = 5L;
     public static final String PASSWORD = "Operador1#2026";
     private static final String ALGORITHM = "PBKDF2WithHmacSHA256";
     private static final int HASH_BITS = 256;
@@ -43,6 +45,8 @@ public final class InMemoryCredentialStore implements CredentialStore {
                 Optional.empty(), true, Optional.empty()));
         add(new UserCredentials(4L, Username.of(USER_WITH_COPIED_SECRET), Role.OPERATOR, storedPassword, 0,
                 Optional.empty(), true, Optional.of(TestTotp.sealedSecretFor(Username.of(ACTIVE_USER)))));
+        add(new UserCredentials(AUTHORIZER_ID, Username.of(AUTHORIZER), Role.AUTHORIZER, storedPassword, 0,
+                Optional.empty(), true, Optional.of(TestTotp.sealedSecretFor(Username.of(AUTHORIZER)))));
     }
 
     @Override
