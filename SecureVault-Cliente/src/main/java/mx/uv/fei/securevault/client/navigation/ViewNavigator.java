@@ -9,10 +9,7 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
-import mx.uv.fei.securevault.client.controller.AuditorController;
-import mx.uv.fei.securevault.client.controller.AuthorizerController;
-import mx.uv.fei.securevault.client.controller.LoginController;
-import mx.uv.fei.securevault.client.controller.OperatorController;
+import mx.uv.fei.securevault.client.controller.*;
 import mx.uv.fei.securevault.client.domain.Role;
 import mx.uv.fei.securevault.client.session.UserSession;
 
@@ -39,7 +36,11 @@ public class ViewNavigator {
 
     public void startSession(UserSession session) {
         currentSession = session;
-        showView(homeViews.get(session.getRole()));
+        showView(View.MFA);
+    }
+
+    public void showHome() {
+        showView(homeViews.get(currentSession.getRole()));
     }
 
     private void showView(View view) {
@@ -66,6 +67,8 @@ public class ViewNavigator {
             controller = new AuthorizerController(this, currentSession);
         } else if (controllerClass == AuditorController.class) {
             controller = new AuditorController(this, currentSession);
+        } else if (controllerClass == MfaController.class) {
+            controller = new MfaController(this);
         } else {
             throw new IllegalStateException("Controlador sin registrar: " + controllerClass.getName());
         }
