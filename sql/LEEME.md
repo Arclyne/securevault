@@ -30,14 +30,16 @@ Si la base ya estaba cargada antes de un cambio al script, se aplican las migrac
 ```
 mysql -u root -p < sql/migraciones/001-bitacora-hash-anterior-unico.sql
 mysql -u root -p < sql/migraciones/002-orden-documentos.sql
+mysql -u root -p < sql/migraciones/003-sin-update-llave-publica.sql
 ```
 
 | Migración | Cambio |
 |---|---|
 | `001-bitacora-hash-anterior-unico.sql` | `UNIQUE` en `hash_anterior` de `bitacora_seguridad`, para que la cadena no se bifurque |
 | `002-orden-documentos.sql` | Hasta 3 documentos por orden en `orden_documentos`; quita las columnas `documento_*` de `ordenes` y exige el folio en minúsculas |
+| `003-sin-update-llave-publica.sql` | Quita a `securevault_app` el UPDATE sobre `usuarios.llave_publica`: las llaves solo se cargan como `root` |
 
-La 002 borra las columnas de documento de `ordenes`, así que se detiene sin cambiar nada si ya hay órdenes guardadas; en ese caso se recarga `securevault.sql` completo. Se puede volver a correr: lo que ya está aplicado lo salta.
+La 002 borra las columnas de documento de `ordenes`, así que se detiene sin cambiar nada si ya hay órdenes guardadas; en ese caso se recarga `securevault.sql` completo. Se puede volver a correr: lo que ya está aplicado lo salta. La 003 también se puede repetir, pero usa `REVOKE IF EXISTS`, que pide MySQL 8.0.30 o superior.
 
 ## Tablas
 
@@ -64,7 +66,7 @@ Reglas dentro de la base:
 | Tabla | Permisos |
 |---|---|
 | `roles` | SELECT |
-| `usuarios` | SELECT; UPDATE solo en contraseña, llave pública, TOTP, intentos y bloqueo |
+| `usuarios` | SELECT; UPDATE solo en contraseña, TOTP, intentos y bloqueo (nunca en la llave pública) |
 | `ordenes` | SELECT, INSERT; UPDATE solo en `estado`, `autorizador_id`, `firma_autorizador`, `fecha_decision` |
 | `orden_documentos` | SELECT, INSERT |
 | `tokens_revocados` | SELECT, INSERT |
@@ -110,12 +112,42 @@ mysql -u root -p < sql/totp-usuarios.sql
 - Cada carga del archivo invalida los secretos anteriores. Volver a cargar `securevault.sql` los borra todos.
 - La hora del servidor y la del celular deben estar sincronizadas.
 
+## Llaves públicas
+
+El operador firma cada orden con SHA256withRSA y el autorizador firma su dictamen. La llave privada de cada usuario vive solo en su keystore PKCS12 (`<usuario>.p12`), en la computadora del cliente. El Core guarda la llave pública en `usuarios.llave_publica` y verifica las firmas con ella. Acepta llaves RSA de 2048 a 4096 bits.
+
+Por cada operador y autorizador, en la computadora del cliente (keytool pide la contraseña del keystore; no se escribe en la línea de comandos):
+
+```
+keytool -genkeypair -alias operador1 -keyalg RSA -keysize 2048 -sigalg SHA256withRSA -dname "CN=operador1, OU=SecureVault" -validity 365 -storetype PKCS12 -keystore operador1.p12
+keytool -exportcert -alias operador1 -storetype PKCS12 -keystore operador1.p12 -file operador1.cer
+```
+
+Los `.cer` traen solo la llave pública y se copian a la computadora del servidor. Desde `SecureVault-Core`, con los `.cer` en la carpeta del repo:
+
+```
+mvn -B compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java "-Dexec.mainClass=mx.uv.fei.securevault.core.provisioning.PublicKeyProvisioner" "-Dexec.args=../sql/llaves-usuarios.sql ../operador1.cer ../operador2.cer ../autorizador1.cer ../autorizador2.cer"
+```
+
+Y desde la carpeta del repo:
+
+```
+mysql -u root -p < sql/llaves-usuarios.sql
+```
+
+- Cada archivo se llama `<usuario>.cer`, en DER o en PEM (`keytool -exportcert -rfc`). El certificado debe estar vigente, estar firmado por su propia llave (el `.cer` que exporta keytool) y tener `CN=<usuario>`: un `.cer` renombrado a otro usuario se rechaza.
+- El programa rechaza llaves que no sean RSA, que midan menos de 2048 o más de 4096 bits, o con exponente par o menor a 65537, y si un certificado falla no escribe nada. Tampoco sobrescribe `llaves-usuarios.sql`: para generarlo otra vez, primero se borra.
+- La SQL solo llena llaves vacías: no reemplaza la llave de un usuario que ya tiene una, porque las órdenes firmadas con la anterior dejarían de verificarse. Al final muestra una fila por usuario con `llave_cargada = 1`; un 0 indica que el usuario ya tenía otra llave, y si falta la fila, el usuario no existe. Para cambiar una llave se recarga `securevault.sql`.
+- `securevault_app` no tiene UPDATE sobre `llave_publica`, así que ni el Core puede cambiarla.
+- `sql/llaves-usuarios.sql` está en `.gitignore`: solo sirve con los `.p12` de esa computadora. Los `.p12` nunca se suben al repositorio ni salen de la computadora del usuario.
+- Volver a cargar `securevault.sql` borra las llaves.
+
 ## Pruebas con MySQL y demostración
 
 Las pruebas `*DatabaseTest` del Core se corren solo si `SV_DB_PASSWORD` está definida (las de la bitácora piden además `SV_LOG_KEY`); sin ella se omiten. Escriben en la base con `securevault_app`, que no puede borrar, así que dejan órdenes de prueba, tokens revocados y filas de bitácora. Antes de la demostración:
 
 1. Recargar `securevault.sql` y guardar la contraseña nueva en `SV_DB_PASSWORD`.
-2. Volver a cargar los secretos TOTP (sección siguiente).
+2. Volver a cargar los secretos TOTP y las llaves públicas (secciones anteriores).
 3. Borrar el archivo ancla de la bitácora (`security.log.anchor.file` en `config.properties`), porque la cadena vuelve a empezar vacía.
 
 ## Comprobar permisos

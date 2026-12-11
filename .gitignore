@@ -20,3 +20,4 @@ nbproject/private/
 *.anchor
 *totp-secret*
 *totp-usuarios*
+*llaves-usuarios*

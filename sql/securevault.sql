@@ -111,7 +111,7 @@ CREATE USER 'securevault_app'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD REQUIRE 
 
 GRANT SELECT ON securevault.roles TO 'securevault_app'@'127.0.0.1';
 GRANT SELECT ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
-GRANT UPDATE (password_hash, password_sal, password_iteraciones, llave_publica, totp_secreto_cifrado, totp_ultimo_paso, intentos_fallidos, bloqueado_hasta) ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
+GRANT UPDATE (password_hash, password_sal, password_iteraciones, totp_secreto_cifrado, totp_ultimo_paso, intentos_fallidos, bloqueado_hasta) ON securevault.usuarios TO 'securevault_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON securevault.ordenes TO 'securevault_app'@'127.0.0.1';
 GRANT UPDATE (estado, autorizador_id, firma_autorizador, fecha_decision) ON securevault.ordenes TO 'securevault_app'@'127.0.0.1';
 GRANT SELECT, INSERT ON securevault.orden_documentos TO 'securevault_app'@'127.0.0.1';
