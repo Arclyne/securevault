@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.domain.OrderStatus;
+import mx.uv.fei.securevault.core.domain.Role;
 import mx.uv.fei.securevault.core.security.SignatureVerifier;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 
@@ -27,6 +28,9 @@ final class DecisionInspection {
 
     OpenedOrder inspect(Connection connection, SignedDecision decision, SessionClaims authorizer)
             throws SQLException, GeneralSecurityException, OrderRefusedException, OrderTamperedException {
+        if (authorizer.getRole() != Role.AUTHORIZER) {
+            throw new OrderRefusedException(OrderRefusal.NOT_AUTHORIZER);
+        }
         PublicKey authorizerKey = signerKeys.currentKeyOf(connection, authorizer);
         OpenedOrder order = pendingOrderOf(connection, decision, authorizer);
         if (!verifier.verify(authorizerKey, SignedDecisionContent.of(order, decision.getTerms()),

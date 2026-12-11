@@ -21,7 +21,7 @@ import mx.uv.fei.securevault.core.user.InMemoryCredentialStore;
 
 final class TestDecisions {
 
-    static final String DECIDED_AT = "2026-12-11T17:05:00.000Z";
+    static final String DECIDED_AT = "2026-12-11T17:05:00.123Z";
     static final Instant ISSUED_AT = Instant.parse("2026-12-11T17:00:00Z");
     private static final boolean ACTIVE = true;
     private static final boolean NOT_REVOKED = false;
@@ -42,8 +42,8 @@ final class TestDecisions {
         return TestRsaKeys.other();
     }
 
-    static Optional<RequesterAccount> accountOf(SessionClaims session) throws GeneralSecurityException {
-        return Optional.of(new RequesterAccount(session.getUsername().getValue(), session.getRole(), ACTIVE,
+    static Optional<SignerAccount> accountOf(SessionClaims session) throws GeneralSecurityException {
+        return Optional.of(new SignerAccount(session.getUsername().getValue(), session.getRole(), ACTIVE,
                 NOT_REVOKED, Optional.of(authorizerKeys().getPublic().getEncoded())));
     }
 

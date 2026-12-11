@@ -304,11 +304,11 @@ public class StoredOrderRepositoryDatabaseTest {
     }
 
     private Optional<byte[]> storedKey() throws SQLException {
-        Optional<RequesterAccount> account;
+        Optional<SignerAccount> account;
         try (Connection connection = connectionFactory.open()) {
-            account = new OrderRepository().findRequester(connection, requester);
+            account = new OrderRepository().findSigner(connection, requester);
         }
 
-        return account.flatMap(RequesterAccount::getPublicKey);
+        return account.flatMap(SignerAccount::getPublicKey);
     }
 }

@@ -18,8 +18,13 @@ public final class OrderDecider {
     private final DecisionInspection inspection;
 
     public OrderDecider(DatabaseConnectionFactory connectionFactory, FieldCipher cipher, SignatureVerifier verifier) {
-        this(connectionFactory::open, new OrderRepository(), new DecisionInspection(new OrderRepository(),
-                new StoredOrderRepository(), new OrderOpener(cipher, verifier), verifier));
+        this(connectionFactory::open, new OrderRepository(), cipher, verifier);
+    }
+
+    private OrderDecider(ConnectionSource connections, OrderStore store, FieldCipher cipher,
+                         SignatureVerifier verifier) {
+        this(connections, store, new DecisionInspection(store, new StoredOrderRepository(),
+                new OrderOpener(cipher, verifier), verifier));
     }
 
     OrderDecider(ConnectionSource connections, OrderStore store, DecisionInspection inspection) {

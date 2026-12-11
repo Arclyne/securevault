@@ -84,7 +84,7 @@ public class OrderInsertionTest {
 
     @Test
     public void writeTo_RevokedSession_RefusesRevokedSession() throws Exception {
-        Optional<RequesterAccount> account = Optional.of(new RequesterAccount(sessionUser, Role.OPERATOR, ACTIVE,
+        Optional<SignerAccount> account = Optional.of(new SignerAccount(sessionUser, Role.OPERATOR, ACTIVE,
                 REVOKED, Optional.of(certificateKey)));
 
         assertEquals(Optional.of(OrderRefusal.SESSION_REVOKED), refusalOf(TestOrders.fixedVector(), account));
@@ -92,7 +92,7 @@ public class OrderInsertionTest {
 
     @Test
     public void writeTo_InactiveAccount_RefusesChangedAccount() throws Exception {
-        Optional<RequesterAccount> account = Optional.of(new RequesterAccount(sessionUser, Role.OPERATOR, INACTIVE,
+        Optional<SignerAccount> account = Optional.of(new SignerAccount(sessionUser, Role.OPERATOR, INACTIVE,
                 NOT_REVOKED, Optional.of(certificateKey)));
 
         assertEquals(Optional.of(OrderRefusal.ACCOUNT_CHANGED), refusalOf(TestOrders.fixedVector(), account));
@@ -100,7 +100,7 @@ public class OrderInsertionTest {
 
     @Test
     public void writeTo_OtherRole_RefusesChangedAccount() throws Exception {
-        Optional<RequesterAccount> account = Optional.of(new RequesterAccount(sessionUser, Role.AUTHORIZER, ACTIVE,
+        Optional<SignerAccount> account = Optional.of(new SignerAccount(sessionUser, Role.AUTHORIZER, ACTIVE,
                 NOT_REVOKED, Optional.of(certificateKey)));
 
         assertEquals(Optional.of(OrderRefusal.ACCOUNT_CHANGED), refusalOf(TestOrders.fixedVector(), account));
@@ -113,7 +113,7 @@ public class OrderInsertionTest {
 
     @Test
     public void writeTo_NoStoredKey_RefusesUnavailableKey() throws Exception {
-        Optional<RequesterAccount> account = Optional.of(new RequesterAccount(sessionUser, Role.OPERATOR, ACTIVE,
+        Optional<SignerAccount> account = Optional.of(new SignerAccount(sessionUser, Role.OPERATOR, ACTIVE,
                 NOT_REVOKED, Optional.empty()));
 
         assertEquals(Optional.of(OrderRefusal.PUBLIC_KEY_UNAVAILABLE), refusalOf(TestOrders.fixedVector(), account));
@@ -133,15 +133,15 @@ public class OrderInsertionTest {
                 refusalOf(TestOrders.fixedVector(), accountWithKey(weakKey)));
     }
 
-    private Optional<RequesterAccount> accountWithKey(byte[] key) {
-        return Optional.of(new RequesterAccount(sessionUser, Role.OPERATOR, ACTIVE, NOT_REVOKED, Optional.of(key)));
+    private Optional<SignerAccount> accountWithKey(byte[] key) {
+        return Optional.of(new SignerAccount(sessionUser, Role.OPERATOR, ACTIVE, NOT_REVOKED, Optional.of(key)));
     }
 
     private OrderInsertion insertionOf(SignedOrder order, OrderStore store) throws GeneralSecurityException {
         return new OrderInsertion(session, sealer.seal(order), store, new SignatureVerifier());
     }
 
-    private Optional<OrderRefusal> refusalOf(SignedOrder order, Optional<RequesterAccount> account)
+    private Optional<OrderRefusal> refusalOf(SignedOrder order, Optional<SignerAccount> account)
             throws Exception {
         return attempt(insertionOf(order, new InMemoryOrderStore(account)));
     }

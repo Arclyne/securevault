@@ -47,7 +47,7 @@ public class OrderDecisionDatabaseTest {
     private static final String STATUS_COLUMN = "estado";
     private static final String AUTHORIZER_COLUMN = "usuario";
     private static final String DECIDED_AT_COLUMN = "fecha_decision";
-    private static final LocalDateTime EXPECTED_DECIDED_AT = LocalDateTime.parse("2026-12-11T17:05:00");
+    private static final LocalDateTime EXPECTED_DECIDED_AT = LocalDateTime.parse("2026-12-11T17:05:00.123");
 
     private AppConfig config;
     private DatabaseConnectionFactory connectionFactory;
@@ -92,6 +92,16 @@ public class OrderDecisionDatabaseTest {
     @Test
     public void recordDecision_PendingOrder_StoresSignedDecisionTime() throws Exception {
         assertEquals(EXPECTED_DECIDED_AT, decideOnce(Decision.APPROVE, authorizerId).getDecidedAt());
+    }
+
+    @Test
+    public void recordDecision_UnknownFolio_ReturnsFalse() throws Exception {
+        boolean recorded;
+        try (Connection connection = connectionFactory.open()) {
+            recorded = repository.recordDecision(connection, authorizerId, decisionOf(Decision.APPROVE));
+        }
+
+        assertFalse(recorded);
     }
 
     @Test
@@ -155,7 +165,8 @@ public class OrderDecisionDatabaseTest {
             try (ResultSet result = statement.executeQuery()) {
                 if (result.next()) {
                     row = new DecisionRow(recorded, result.getString(STATUS_COLUMN),
-                            result.getString(AUTHORIZER_COLUMN), result.getObject(DECIDED_AT_COLUMN, LocalDateTime.class));
+                            result.getString(AUTHORIZER_COLUMN),
+                            result.getObject(DECIDED_AT_COLUMN, LocalDateTime.class));
                 }
             }
         }

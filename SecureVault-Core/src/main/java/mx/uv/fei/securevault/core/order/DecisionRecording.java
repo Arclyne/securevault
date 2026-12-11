@@ -7,6 +7,7 @@ import java.sql.SQLException;
 
 import mx.uv.fei.securevault.core.domain.Decision;
 import mx.uv.fei.securevault.core.domain.Folio;
+import mx.uv.fei.securevault.core.domain.OrderTimestamp;
 import mx.uv.fei.securevault.core.session.SessionClaims;
 
 
@@ -33,6 +34,11 @@ final class DecisionRecording implements DecisionWrite {
     @Override
     public Decision getDecision() {
         return decision.getTerms().getDecision();
+    }
+
+    @Override
+    public OrderTimestamp getDecidedAt() {
+        return decision.getTerms().getDecidedAt();
     }
 
     @Override

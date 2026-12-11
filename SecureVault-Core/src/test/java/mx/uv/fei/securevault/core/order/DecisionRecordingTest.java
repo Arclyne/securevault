@@ -77,6 +77,20 @@ public class DecisionRecordingTest {
     }
 
     @Test
+    public void writeTo_OppositeDecisionSigned_RecordsNothing() throws Exception {
+        refusalOf(TestDecisions.signedFor(opened, TestDecisions.terms(Decision.REJECT),
+                TestDecisions.terms(Decision.APPROVE)));
+
+        assertEquals(Collections.emptyList(), store.getDecisions());
+    }
+
+    @Test
+    public void getDecidedAt_AnyDecision_ReturnsSignedTime() throws Exception {
+        assertEquals(TestDecisions.DECIDED_AT, recording(TestDecisions.signed(opened, Decision.REJECT))
+                .getDecidedAt().getValue());
+    }
+
+    @Test
     public void getDecision_Rejection_ReturnsReject() throws Exception {
         assertEquals(Decision.REJECT, recording(TestDecisions.signed(opened, Decision.REJECT)).getDecision());
     }

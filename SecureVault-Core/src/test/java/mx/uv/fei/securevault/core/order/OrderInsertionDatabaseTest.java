@@ -280,12 +280,12 @@ public class OrderInsertionDatabaseTest {
     }
 
     private Optional<byte[]> storedKeyOf(SessionClaims claims) throws SQLException {
-        Optional<RequesterAccount> account;
+        Optional<SignerAccount> account;
         try (Connection connection = connectionFactory.open()) {
-            account = new OrderRepository().findRequester(connection, claims);
+            account = new OrderRepository().findSigner(connection, claims);
         }
 
-        return account.flatMap(RequesterAccount::getPublicKey);
+        return account.flatMap(SignerAccount::getPublicKey);
     }
 
     private long countOf(String sql, String parameter) throws SQLException {

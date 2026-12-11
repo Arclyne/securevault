@@ -19,7 +19,7 @@ final class SignerKeys {
     }
 
     PublicKey currentKeyOf(Connection connection, SessionClaims session) throws SQLException, OrderRefusedException {
-        RequesterAccount account = store.findRequester(connection, session)
+        SignerAccount account = store.findSigner(connection, session)
                 .orElseThrow(() -> new OrderRefusedException(OrderRefusal.ACCOUNT_CHANGED));
         if (account.isRevoked()) {
             throw new OrderRefusedException(OrderRefusal.SESSION_REVOKED);
@@ -31,7 +31,7 @@ final class SignerKeys {
         return publicKeyOf(account);
     }
 
-    private static PublicKey publicKeyOf(RequesterAccount account) throws OrderRefusedException {
+    private static PublicKey publicKeyOf(SignerAccount account) throws OrderRefusedException {
         byte[] encoded = account.getPublicKey()
                 .orElseThrow(() -> new OrderRefusedException(OrderRefusal.PUBLIC_KEY_UNAVAILABLE));
         PublicKey key;

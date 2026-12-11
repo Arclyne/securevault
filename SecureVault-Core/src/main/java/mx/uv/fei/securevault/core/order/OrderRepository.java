@@ -18,7 +18,7 @@ import mx.uv.fei.securevault.core.session.SessionClaims;
 
 final class OrderRepository implements OrderStore {
 
-    private static final String SQL_FIND_REQUESTER =
+    private static final String SQL_FIND_SIGNER =
             "SELECT u.usuario, r.nombre, u.activo, u.llave_publica, "
                     + "EXISTS (SELECT 1 FROM tokens_revocados t WHERE t.jti = ?) AS revocado "
                     + "FROM usuarios u JOIN roles r ON r.id = u.rol_id WHERE u.id = ?";
@@ -64,9 +64,9 @@ final class OrderRepository implements OrderStore {
     private static final String MISSING_ID_MESSAGE = "The new order has no generated id";
 
     @Override
-    public Optional<RequesterAccount> findRequester(Connection connection, SessionClaims session) throws SQLException {
-        Optional<RequesterAccount> account = Optional.empty();
-        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_REQUESTER)) {
+    public Optional<SignerAccount> findSigner(Connection connection, SessionClaims session) throws SQLException {
+        Optional<SignerAccount> account = Optional.empty();
+        try (PreparedStatement statement = connection.prepareStatement(SQL_FIND_SIGNER)) {
             statement.setString(TOKEN_ID_PARAMETER, session.getTokenId());
             statement.setLong(USER_ID_PARAMETER, session.getUserId());
             try (ResultSet row = statement.executeQuery()) {
@@ -161,11 +161,11 @@ final class OrderRepository implements OrderStore {
         }
     }
 
-    private RequesterAccount readAccount(ResultSet row) throws SQLException {
+    private SignerAccount readAccount(ResultSet row) throws SQLException {
         Role role = Role.fromDatabaseValue(row.getString(ROLE_COLUMN))
                 .orElseThrow(() -> new IllegalStateException(UNKNOWN_ROLE_MESSAGE));
 
-        return new RequesterAccount(row.getString(USERNAME_COLUMN), role, row.getBoolean(ACTIVE_COLUMN),
+        return new SignerAccount(row.getString(USERNAME_COLUMN), role, row.getBoolean(ACTIVE_COLUMN),
                 row.getBoolean(REVOKED_COLUMN), Optional.ofNullable(row.getBytes(PUBLIC_KEY_COLUMN)));
     }
 }

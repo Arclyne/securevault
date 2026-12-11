@@ -10,5 +10,6 @@ public enum OrderRefusal {
     ORDER_NOT_FOUND,
     ORDER_NOT_PENDING,
     SELF_DECISION,
+    NOT_AUTHORIZER,
     ORDER_TAMPERED
 }
