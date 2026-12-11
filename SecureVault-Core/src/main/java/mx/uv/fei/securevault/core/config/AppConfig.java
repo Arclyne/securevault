@@ -34,12 +34,30 @@ public final class AppConfig {
     private static final int MINIMUM_POSITIVE = 1;
     private static final char CLEARED_CHARACTER = '\0';
 
-    private final ServerSettings serverSettings;
-    private final DatabaseSettings databaseSettings;
+    private final String serverHost;
+    private final int serverPort;
+    private final String keystorePath;
+    private final char[] keystorePassword;
+    private final int threadCount;
+    private final int maxLineBytes;
+    private final int readTimeoutMillis;
+    private final String databaseUrl;
+    private final String databaseUser;
+    private final char[] databasePassword;
 
-    private AppConfig(ServerSettings serverSettings, DatabaseSettings databaseSettings) {
-        this.serverSettings = serverSettings;
-        this.databaseSettings = databaseSettings;
+    public AppConfig(String serverHost, int serverPort, String keystorePath, char[] keystorePassword,
+                     int threadCount, int maxLineBytes, int readTimeoutMillis,
+                     String databaseUrl, String databaseUser, char[] databasePassword) {
+        this.serverHost = serverHost;
+        this.serverPort = serverPort;
+        this.keystorePath = keystorePath;
+        this.keystorePassword = Arrays.copyOf(keystorePassword, keystorePassword.length);
+        this.threadCount = threadCount;
+        this.maxLineBytes = maxLineBytes;
+        this.readTimeoutMillis = readTimeoutMillis;
+        this.databaseUrl = databaseUrl;
+        this.databaseUser = databaseUser;
+        this.databasePassword = Arrays.copyOf(databasePassword, databasePassword.length);
     }
 
     public static AppConfig load(String filePath) throws ConfigException {
@@ -48,42 +66,23 @@ public final class AppConfig {
 
     public static AppConfig load(String filePath, Function<String, String> environment) throws ConfigException {
         Properties properties = readProperties(Paths.get(filePath));
-        ServerSettings serverSettings = readServerSettings(properties, environment);
-        DatabaseSettings databaseSettings = readDatabaseSettings(properties, environment);
-
-        return new AppConfig(serverSettings, databaseSettings);
-    }
-
-    private static ServerSettings readServerSettings(Properties properties, Function<String, String> environment)
-            throws ConfigException {
-        String host = readOptional(properties, SERVER_HOST_KEY, DEFAULT_HOST);
-        NetworkSettings network = new NetworkSettings(host, readPort(properties));
+        String serverHost = readOptional(properties, SERVER_HOST_KEY, DEFAULT_HOST);
+        int serverPort = readPort(properties);
         String keystorePath = readRequired(properties, SERVER_KEYSTORE_KEY);
-        char[] keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
-        KeystoreSettings keystore = new KeystoreSettings(keystorePath, keystorePassword);
-        Arrays.fill(keystorePassword, CLEARED_CHARACTER);
-
-        return new ServerSettings(network, keystore, readConnectionLimits(properties));
-    }
-
-    private static ConnectionLimits readConnectionLimits(Properties properties) throws ConfigException {
         int threadCount = readPositive(properties, SERVER_THREADS_KEY, DEFAULT_THREAD_COUNT);
         int maxLineBytes = readPositive(properties, SERVER_MAX_LINE_BYTES_KEY, DEFAULT_MAX_LINE_BYTES);
         int readTimeoutSeconds = readPositive(properties, SERVER_READ_TIMEOUT_KEY, DEFAULT_READ_TIMEOUT_SECONDS);
-        int readTimeoutMillis = (int) TimeUnit.SECONDS.toMillis(readTimeoutSeconds);
-
-        return new ConnectionLimits(threadCount, maxLineBytes, readTimeoutMillis);
-    }
-
-    private static DatabaseSettings readDatabaseSettings(Properties properties, Function<String, String> environment)
-            throws ConfigException {
         String databaseUrl = readDatabaseUrl(properties);
         String databaseUser = readRequired(properties, DB_USER_KEY);
+        char[] keystorePassword = readSecret(environment, KEYSTORE_PASSWORD_VARIABLE);
         char[] databasePassword = readSecret(environment, DB_PASSWORD_VARIABLE);
-        DatabaseSettings databaseSettings = new DatabaseSettings(databaseUrl, databaseUser, databasePassword);
+        AppConfig config = new AppConfig(serverHost, serverPort, keystorePath, keystorePassword,
+                threadCount, maxLineBytes, (int) TimeUnit.SECONDS.toMillis(readTimeoutSeconds),
+                databaseUrl, databaseUser, databasePassword);
+        Arrays.fill(keystorePassword, CLEARED_CHARACTER);
         Arrays.fill(databasePassword, CLEARED_CHARACTER);
 
-        return databaseSettings;
+        return config;
     }
 
     private static Properties readProperties(Path path) throws ConfigException {
@@ -167,16 +166,52 @@ public final class AppConfig {
         return value.toCharArray();
     }
 
-    public ServerSettings getServerSettings() {
-        return serverSettings;
+    public String getServerHost() {
+        return serverHost;
     }
 
-    public DatabaseSettings getDatabaseSettings() {
-        return databaseSettings;
+    public int getServerPort() {
+        return serverPort;
+    }
+
+    public String getKeystorePath() {
+        return keystorePath;
+    }
+
+    public char[] copyKeystorePassword() {
+        return Arrays.copyOf(keystorePassword, keystorePassword.length);
+    }
+
+    public int getThreadCount() {
+        return threadCount;
+    }
+
+    public int getMaxLineBytes() {
+        return maxLineBytes;
+    }
+
+    public int getReadTimeoutMillis() {
+        return readTimeoutMillis;
+    }
+
+    public String getDatabaseUrl() {
+        return databaseUrl;
+    }
+
+    public String getDatabaseUser() {
+        return databaseUser;
+    }
+
+    public char[] copyDatabasePassword() {
+        return Arrays.copyOf(databasePassword, databasePassword.length);
+    }
+
+    public void clearKeystorePassword() {
+        Arrays.fill(keystorePassword, CLEARED_CHARACTER);
     }
 
     public void clearSecrets() {
-        serverSettings.getKeystore().clearPassword();
-        databaseSettings.clearPassword();
+        clearKeystorePassword();
+        Arrays.fill(databasePassword, CLEARED_CHARACTER);
     }
 }

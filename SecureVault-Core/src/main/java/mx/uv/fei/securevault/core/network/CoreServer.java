@@ -11,8 +11,7 @@ import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLServerSocket;
 
-import mx.uv.fei.securevault.core.config.ConnectionLimits;
-import mx.uv.fei.securevault.core.config.ServerSettings;
+import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,22 +24,24 @@ public final class CoreServer {
     private static final long SHUTDOWN_WAIT_SECONDS = 5L;
 
     private final SSLServerSocket serverSocket;
-    private final ConnectionLimits limits;
     private final ThreadPoolExecutor workers;
     private final RequestHandler requestHandler;
+    private final int maxLineBytes;
+    private final int readTimeoutMillis;
 
-    private CoreServer(SSLServerSocket serverSocket, ConnectionLimits limits) {
+    private CoreServer(SSLServerSocket serverSocket, AppConfig config) {
         this.serverSocket = serverSocket;
-        this.limits = limits;
-        this.workers = new ThreadPoolExecutor(limits.getThreadCount(), limits.getThreadCount(),
-                IDLE_THREAD_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(limits.getThreadCount()));
+        this.workers = new ThreadPoolExecutor(config.getThreadCount(), config.getThreadCount(),
+                IDLE_THREAD_SECONDS, TimeUnit.SECONDS, new ArrayBlockingQueue<>(config.getThreadCount()));
         this.requestHandler = new RequestHandler();
+        this.maxLineBytes = config.getMaxLineBytes();
+        this.readTimeoutMillis = config.getReadTimeoutMillis();
     }
 
-    public static CoreServer open(ServerSettings settings) throws TlsSetupException {
-        SSLServerSocket serverSocket = TlsServerSocketFactory.create(settings.getNetwork(), settings.getKeystore());
+    public static CoreServer open(AppConfig config) throws TlsSetupException {
+        SSLServerSocket serverSocket = TlsServerSocketFactory.create(config);
 
-        return new CoreServer(serverSocket, settings.getLimits());
+        return new CoreServer(serverSocket, config);
     }
 
     public int getLocalPort() {
@@ -78,7 +79,7 @@ public final class CoreServer {
 
     private void dispatch(Socket clientSocket) throws IOException {
         try {
-            workers.execute(new ClientConnectionHandler(clientSocket, limits, requestHandler));
+            workers.execute(new ClientConnectionHandler(clientSocket, requestHandler, maxLineBytes, readTimeoutMillis));
         } catch (RejectedExecutionException e) {
             log.warn("Servidor saturado, se rechaza la conexión de {}", clientSocket.getRemoteSocketAddress());
             clientSocket.close();

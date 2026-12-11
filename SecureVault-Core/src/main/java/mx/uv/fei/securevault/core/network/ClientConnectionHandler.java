@@ -7,7 +7,6 @@ import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 
-import mx.uv.fei.securevault.core.config.ConnectionLimits;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,20 +18,23 @@ public final class ClientConnectionHandler implements Runnable {
     private static final String LINE_END = "\n";
 
     private final Socket socket;
-    private final ConnectionLimits limits;
     private final RequestHandler requestHandler;
+    private final int maxLineBytes;
+    private final int readTimeoutMillis;
 
-    public ClientConnectionHandler(Socket socket, ConnectionLimits limits, RequestHandler requestHandler) {
+    public ClientConnectionHandler(Socket socket, RequestHandler requestHandler, int maxLineBytes,
+                                   int readTimeoutMillis) {
         this.socket = socket;
-        this.limits = limits;
         this.requestHandler = requestHandler;
+        this.maxLineBytes = maxLineBytes;
+        this.readTimeoutMillis = readTimeoutMillis;
     }
 
     @Override
     public void run() {
         String remoteAddress = socket.getRemoteSocketAddress().toString();
         try (Socket clientSocket = socket) {
-            clientSocket.setSoTimeout(limits.getReadTimeoutMillis());
+            clientSocket.setSoTimeout(readTimeoutMillis);
             serveRequests(clientSocket);
         } catch (FrameTooLargeException e) {
             log.warn("Trama demasiado grande desde {}", remoteAddress);
@@ -44,7 +46,7 @@ public final class ClientConnectionHandler implements Runnable {
     }
 
     private void serveRequests(Socket clientSocket) throws IOException {
-        LineReader reader = new LineReader(clientSocket.getInputStream(), limits.getMaxLineBytes());
+        LineReader reader = new LineReader(clientSocket.getInputStream(), maxLineBytes);
         OutputStream output = clientSocket.getOutputStream();
         try {
             String requestLine = reader.readLine();

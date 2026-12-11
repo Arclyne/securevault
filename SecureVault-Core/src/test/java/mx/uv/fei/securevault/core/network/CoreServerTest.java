@@ -25,10 +25,7 @@ import javax.net.ssl.TrustManagerFactory;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import mx.uv.fei.securevault.core.config.ConnectionLimits;
-import mx.uv.fei.securevault.core.config.KeystoreSettings;
-import mx.uv.fei.securevault.core.config.NetworkSettings;
-import mx.uv.fei.securevault.core.config.ServerSettings;
+import mx.uv.fei.securevault.core.config.AppConfig;
 import mx.uv.fei.securevault.core.protocol.RequestHandler;
 import mx.uv.fei.securevault.core.protocol.ResponseStatus;
 import org.junit.jupiter.api.AfterAll;
@@ -56,6 +53,9 @@ public class CoreServerTest {
     private static final int OVERSIZED_LINE_BYTES = 2048;
     private static final int READ_TIMEOUT_MILLIS = 5000;
     private static final int KEYTOOL_SUCCESS = 0;
+    private static final String UNUSED_DATABASE_URL = "jdbc:mysql://127.0.0.1:3306/securevault";
+    private static final String UNUSED_DATABASE_USER = "securevault_app";
+    private static final String UNUSED_DATABASE_PASSWORD = "not-used-in-server-tests";
     private static final char FILLER = 'x';
     private static final String PING_REQUEST = "{\"action\":\"PING\"}";
     private static final String LINE_FEED = "\n";
@@ -74,7 +74,7 @@ public class CoreServerTest {
         assumeTrue(Files.isRegularFile(keytool), "Sin keytool en la JVM: se omite la prueba TLS");
         keystorePath = folder.resolve(KEYSTORE_FILE);
         generateKeystore(keytool);
-        server = CoreServer.open(testSettings());
+        server = CoreServer.open(testConfig());
         Thread serverThread = new Thread(server::serve);
         serverThread.setDaemon(true);
         serverThread.start();
@@ -146,12 +146,10 @@ public class CoreServerTest {
         }
     }
 
-    private static ServerSettings testSettings() {
-        NetworkSettings network = new NetworkSettings(HOST, EPHEMERAL_PORT);
-        KeystoreSettings keystore = new KeystoreSettings(keystorePath.toString(), KEYSTORE_PASSWORD.toCharArray());
-        ConnectionLimits limits = new ConnectionLimits(THREAD_COUNT, MAX_LINE_BYTES, READ_TIMEOUT_MILLIS);
-
-        return new ServerSettings(network, keystore, limits);
+    private static AppConfig testConfig() {
+        return new AppConfig(HOST, EPHEMERAL_PORT, keystorePath.toString(), KEYSTORE_PASSWORD.toCharArray(),
+                THREAD_COUNT, MAX_LINE_BYTES, READ_TIMEOUT_MILLIS,
+                UNUSED_DATABASE_URL, UNUSED_DATABASE_USER, UNUSED_DATABASE_PASSWORD.toCharArray());
     }
 
     private SSLSocket connect() throws IOException, GeneralSecurityException {

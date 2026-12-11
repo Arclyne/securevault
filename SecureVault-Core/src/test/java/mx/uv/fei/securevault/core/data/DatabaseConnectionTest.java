@@ -46,7 +46,7 @@ public class DatabaseConnectionTest {
 
     @Test
     public void open_ValidCredentials_ReadsThreeRoles() throws Exception {
-        DatabaseConnection databaseConnection = new DatabaseConnection(config.getDatabaseSettings());
+        DatabaseConnection databaseConnection = new DatabaseConnection(config);
 
         String roleCount = querySingleValue(databaseConnection, SQL_COUNT_ROLES, COUNT_COLUMN);
 
@@ -55,7 +55,7 @@ public class DatabaseConnectionTest {
 
     @Test
     public void open_ValidCredentials_UsesTlsSession() throws Exception {
-        DatabaseConnection databaseConnection = new DatabaseConnection(config.getDatabaseSettings());
+        DatabaseConnection databaseConnection = new DatabaseConnection(config);
 
         String tlsVersion = querySingleValue(databaseConnection, SQL_SELECT_TLS_VERSION, STATUS_VALUE_COLUMN);
 

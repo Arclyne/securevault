@@ -17,8 +17,7 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 
-import mx.uv.fei.securevault.core.config.KeystoreSettings;
-import mx.uv.fei.securevault.core.config.NetworkSettings;
+import mx.uv.fei.securevault.core.config.AppConfig;
 
 
 public final class TlsServerSocketFactory {
@@ -34,27 +33,27 @@ public final class TlsServerSocketFactory {
     private TlsServerSocketFactory() {
     }
 
-    public static SSLServerSocket create(NetworkSettings network, KeystoreSettings keystore) throws TlsSetupException {
-        SSLContext context = createContext(keystore);
+    public static SSLServerSocket create(AppConfig config) throws TlsSetupException {
+        SSLContext context = createContext(config);
         SSLServerSocket serverSocket;
         try {
-            InetAddress address = InetAddress.getByName(network.getHost());
+            InetAddress address = InetAddress.getByName(config.getServerHost());
             serverSocket = (SSLServerSocket) context.getServerSocketFactory()
-                    .createServerSocket(network.getPort(), ACCEPT_BACKLOG, address);
+                    .createServerSocket(config.getServerPort(), ACCEPT_BACKLOG, address);
         } catch (IOException e) {
-            throw new TlsSetupException("No se pudo abrir el puerto " + network.getHost() + ":" + network.getPort(), e);
+            throw new TlsSetupException("No se pudo abrir el puerto " + config.getServerHost() + ":" + config.getServerPort(), e);
         }
         serverSocket.setEnabledProtocols(selectProtocols(serverSocket.getSupportedProtocols()));
 
         return serverSocket;
     }
 
-    private static SSLContext createContext(KeystoreSettings keystore) throws TlsSetupException {
-        Path keystorePath = Paths.get(keystore.getPath());
+    private static SSLContext createContext(AppConfig config) throws TlsSetupException {
+        Path keystorePath = Paths.get(config.getKeystorePath());
         if (!Files.isRegularFile(keystorePath)) {
             throw new TlsSetupException("No existe el keystore: " + keystorePath.toAbsolutePath());
         }
-        char[] password = keystore.copyPassword();
+        char[] password = config.copyKeystorePassword();
         SSLContext context;
         try (InputStream input = Files.newInputStream(keystorePath)) {
             KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);

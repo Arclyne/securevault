@@ -44,7 +44,7 @@ public final class Main {
     }
 
     private static void checkDatabase(AppConfig config) throws SQLException {
-        try (Connection connection = new DatabaseConnection(config.getDatabaseSettings()).open()) {
+        try (Connection connection = new DatabaseConnection(config).open()) {
             log.info("Conexión a MySQL correcta");
         }
     }
@@ -52,9 +52,9 @@ public final class Main {
     private static void startServer(AppConfig config) throws TlsSetupException {
         CoreServer server;
         try {
-            server = CoreServer.open(config.getServerSettings());
+            server = CoreServer.open(config);
         } finally {
-            config.getServerSettings().getKeystore().clearPassword();
+            config.clearKeystorePassword();
         }
         Runtime.getRuntime().addShutdownHook(new Thread(server::stop));
         server.serve();

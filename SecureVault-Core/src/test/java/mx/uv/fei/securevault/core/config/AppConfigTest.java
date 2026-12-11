@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
@@ -40,6 +41,8 @@ public class AppConfigTest {
     private static final String ZERO = "0";
     private static final String LINE_SEPARATOR = "\n";
     private static final String KEY_VALUE_SEPARATOR = "=";
+    private static final char FILLER = 'x';
+    private static final char CLEARED_CHARACTER = '\0';
 
     @TempDir
     Path folder;
@@ -48,7 +51,7 @@ public class AppConfigTest {
     public void load_ValidFile_ReadsServerHost() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(VALID_HOST, config.getServerSettings().getNetwork().getHost());
+        assertEquals(VALID_HOST, config.getServerHost());
     }
 
     @Test
@@ -58,49 +61,49 @@ public class AppConfigTest {
 
         AppConfig config = loadValid(properties);
 
-        assertEquals(AppConfig.DEFAULT_HOST, config.getServerSettings().getNetwork().getHost());
+        assertEquals(AppConfig.DEFAULT_HOST, config.getServerHost());
     }
 
     @Test
     public void load_ValidFile_ReadsServerPort() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(Integer.parseInt(VALID_PORT), config.getServerSettings().getNetwork().getPort());
+        assertEquals(Integer.parseInt(VALID_PORT), config.getServerPort());
     }
 
     @Test
     public void load_ValidFile_ReadsKeystorePath() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(VALID_KEYSTORE, config.getServerSettings().getKeystore().getPath());
+        assertEquals(VALID_KEYSTORE, config.getKeystorePath());
     }
 
     @Test
     public void load_ValidEnvironment_ReadsKeystorePassword() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertArrayEquals(KEYSTORE_PASSWORD.toCharArray(), config.getServerSettings().getKeystore().copyPassword());
+        assertArrayEquals(KEYSTORE_PASSWORD.toCharArray(), config.copyKeystorePassword());
     }
 
     @Test
     public void load_ValidFile_ReadsThreadCount() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(Integer.parseInt(VALID_THREADS), config.getServerSettings().getLimits().getThreadCount());
+        assertEquals(Integer.parseInt(VALID_THREADS), config.getThreadCount());
     }
 
     @Test
     public void load_ValidFile_ReadsMaxLineBytes() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(Integer.parseInt(VALID_MAX_LINE_BYTES), config.getServerSettings().getLimits().getMaxLineBytes());
+        assertEquals(Integer.parseInt(VALID_MAX_LINE_BYTES), config.getMaxLineBytes());
     }
 
     @Test
     public void load_ValidFile_ConvertsReadTimeoutToMillis() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(EXPECTED_READ_TIMEOUT_MILLIS, config.getServerSettings().getLimits().getReadTimeoutMillis());
+        assertEquals(EXPECTED_READ_TIMEOUT_MILLIS, config.getReadTimeoutMillis());
     }
 
     @Test
@@ -112,28 +115,28 @@ public class AppConfigTest {
 
         AppConfig config = loadValid(properties);
 
-        assertEquals(DEFAULT_READ_TIMEOUT_MILLIS, config.getServerSettings().getLimits().getReadTimeoutMillis());
+        assertEquals(DEFAULT_READ_TIMEOUT_MILLIS, config.getReadTimeoutMillis());
     }
 
     @Test
     public void load_ValidFile_ReadsDatabaseUrl() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(VALID_URL, config.getDatabaseSettings().getUrl());
+        assertEquals(VALID_URL, config.getDatabaseUrl());
     }
 
     @Test
     public void load_ValidFile_ReadsDatabaseUser() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertEquals(VALID_USER, config.getDatabaseSettings().getUser());
+        assertEquals(VALID_USER, config.getDatabaseUser());
     }
 
     @Test
     public void load_ValidEnvironment_ReadsDatabasePassword() throws Exception {
         AppConfig config = loadValid(validProperties());
 
-        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.getDatabaseSettings().copyPassword());
+        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.copyDatabasePassword());
     }
 
     @Test
@@ -212,7 +215,7 @@ public class AppConfigTest {
 
         config.clearSecrets();
 
-        assertArrayEquals(new char[DATABASE_PASSWORD.length()], config.getDatabaseSettings().copyPassword());
+        assertArrayEquals(new char[DATABASE_PASSWORD.length()], config.copyDatabasePassword());
     }
 
     @Test
@@ -221,7 +224,48 @@ public class AppConfigTest {
 
         config.clearSecrets();
 
-        assertArrayEquals(new char[KEYSTORE_PASSWORD.length()], config.getServerSettings().getKeystore().copyPassword());
+        assertArrayEquals(new char[KEYSTORE_PASSWORD.length()], config.copyKeystorePassword());
+    }
+
+    @Test
+    public void clearKeystorePassword_LoadedConfig_ZeroesKeystorePassword() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        config.clearKeystorePassword();
+
+        assertArrayEquals(new char[KEYSTORE_PASSWORD.length()], config.copyKeystorePassword());
+    }
+
+    @Test
+    public void clearKeystorePassword_LoadedConfig_KeepsDatabasePassword() throws Exception {
+        AppConfig config = loadValid(validProperties());
+
+        config.clearKeystorePassword();
+
+        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.copyDatabasePassword());
+    }
+
+    @Test
+    public void copyDatabasePassword_CopyModified_KeepsStoredPassword() throws Exception {
+        AppConfig config = loadValid(validProperties());
+        char[] copy = config.copyDatabasePassword();
+
+        Arrays.fill(copy, FILLER);
+
+        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.copyDatabasePassword());
+    }
+
+    @Test
+    public void constructor_SourcePasswordCleared_KeepsOwnCopy() {
+        char[] keystoreSource = KEYSTORE_PASSWORD.toCharArray();
+        char[] databaseSource = DATABASE_PASSWORD.toCharArray();
+        AppConfig config = new AppConfig(VALID_HOST, Integer.parseInt(VALID_PORT), VALID_KEYSTORE, keystoreSource,
+                Integer.parseInt(VALID_THREADS), Integer.parseInt(VALID_MAX_LINE_BYTES), EXPECTED_READ_TIMEOUT_MILLIS,
+                VALID_URL, VALID_USER, databaseSource);
+
+        Arrays.fill(databaseSource, CLEARED_CHARACTER);
+
+        assertArrayEquals(DATABASE_PASSWORD.toCharArray(), config.copyDatabasePassword());
     }
 
     private void assertInvalidWith(String key, String value) throws IOException {
