@@ -81,11 +81,15 @@ public class ViewNavigator {
     }
 
     public void endSession() {
+        endSession("");
+    }
+
+    public void endSession(String notice) {
         UserSession closing = currentSession;
         if (closing != null) {
-            BackgroundWork.run(() -> closeOnServer(closing), done -> showLogin(), e -> showLogin());
+            BackgroundWork.run(() -> closeOnServer(closing), done -> showLogin(notice), e -> showLogin(notice));
         } else {
-            showLogin();
+            showLogin(notice);
         }
     }
 
