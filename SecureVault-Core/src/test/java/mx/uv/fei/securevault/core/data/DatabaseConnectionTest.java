@@ -1,54 +1,76 @@
 package mx.uv.fei.securevault.core.data;
 
-import mx.uv.fei.securevault.core.config.AppConfig;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
-
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-class DatabaseConnectionTest {
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+import mx.uv.fei.securevault.core.config.AppConfig;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+
+public class DatabaseConnectionTest {
+
+    private static final String CONFIG_FILE = "config.properties";
+    private static final String SQL_COUNT_ROLES = "SELECT COUNT(*) FROM roles";
+    private static final String SQL_SELECT_TLS_VERSION = "SHOW SESSION STATUS LIKE 'Ssl_version'";
+    private static final int COUNT_COLUMN = 1;
+    private static final int STATUS_VALUE_COLUMN = 2;
+    private static final String EXPECTED_ROLE_COUNT = "3";
+    private static final String TLS_PREFIX = "TLS";
+    private static final String SKIP_MESSAGE = "Sin SV_DB_PASSWORD: se omite la prueba con MySQL";
 
     private static AppConfig config;
 
     @BeforeAll
-    static void loadConfig() throws Exception {
+    public static void loadConfig() throws Exception {
         String password = System.getenv(AppConfig.DB_PASSWORD_VARIABLE);
-        assumeTrue(password != null && !password.isEmpty(), "Sin SV_DB_PASSWORD: se omite la prueba con MySQL");
-        config = AppConfig.load("config.properties");
+        assumeTrue(password != null && !password.isEmpty(), SKIP_MESSAGE);
+        config = AppConfig.load(CONFIG_FILE);
     }
 
     @AfterAll
-    static void clear() {
+    public static void clearSecrets() {
         if (config != null) {
             config.clearSecrets();
         }
     }
 
     @Test
-    void databaseHasThreeRoles() throws Exception {
-        try (Connection connection = new DatabaseConnection(config).open();
-             PreparedStatement query = connection.prepareStatement("SELECT COUNT(*) FROM roles");
-             ResultSet result = query.executeQuery()) {
-            assertTrue(result.next());
-            assertEquals(3, result.getInt(1));
-        }
+    public void open_ValidCredentials_ReadsThreeRoles() throws Exception {
+        DatabaseConnection databaseConnection = new DatabaseConnection(config.getDatabaseSettings());
+
+        String roleCount = querySingleValue(databaseConnection, SQL_COUNT_ROLES, COUNT_COLUMN);
+
+        assertEquals(EXPECTED_ROLE_COUNT, roleCount);
     }
 
     @Test
-    void sessionIsEncryptedWithTls() throws Exception {
-        try (Connection connection = new DatabaseConnection(config).open();
-             PreparedStatement query = connection.prepareStatement("SHOW SESSION STATUS LIKE 'Ssl_version'");
-             ResultSet result = query.executeQuery()) {
-            assertTrue(result.next());
-            String version = result.getString(2);
-            assertTrue(version != null && version.startsWith("TLS"), "Versión TLS: " + version);
+    public void open_ValidCredentials_UsesTlsSession() throws Exception {
+        DatabaseConnection databaseConnection = new DatabaseConnection(config.getDatabaseSettings());
+
+        String tlsVersion = querySingleValue(databaseConnection, SQL_SELECT_TLS_VERSION, STATUS_VALUE_COLUMN);
+
+        assertTrue(tlsVersion != null && tlsVersion.startsWith(TLS_PREFIX));
+    }
+
+    private String querySingleValue(DatabaseConnection databaseConnection, String sql, int column) throws SQLException {
+        String value = null;
+        try (Connection connection = databaseConnection.open();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            if (resultSet.next()) {
+                value = resultSet.getString(column);
+            }
         }
+
+        return value;
     }
 }

@@ -1,34 +1,44 @@
 package mx.uv.fei.securevault.core;
 
-import mx.uv.fei.securevault.core.config.AppConfig;
-import mx.uv.fei.securevault.core.data.DatabaseConnection;
 
-import java.io.IOException;
 import java.sql.Connection;
 import java.sql.SQLException;
 
+import mx.uv.fei.securevault.core.config.AppConfig;
+import mx.uv.fei.securevault.core.config.ConfigException;
+import mx.uv.fei.securevault.core.data.DatabaseConnection;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+
 public final class Main {
 
-    private static final String CONFIG_FILE = "config.properties";
+    private static final Logger log = LoggerFactory.getLogger(Main.class);
+    private static final String DEFAULT_CONFIG_FILE = "config.properties";
+    private static final int CONFIG_PATH_INDEX = 0;
+    private static final int EXIT_INVALID_CONFIG = 1;
+    private static final int EXIT_DATABASE_UNAVAILABLE = 2;
 
     private Main() {
     }
 
     public static void main(String[] args) {
-        String path = args.length > 0 ? args[0] : CONFIG_FILE;
-        AppConfig config;
+        String configPath = args.length > CONFIG_PATH_INDEX ? args[CONFIG_PATH_INDEX] : DEFAULT_CONFIG_FILE;
         try {
-            config = AppConfig.load(path);
-        } catch (IOException e) {
-            System.err.println("Configuración inválida: " + e.getMessage());
-            System.exit(1);
-            return;
+            AppConfig config = AppConfig.load(configPath);
+            checkDatabase(config);
+        } catch (ConfigException e) {
+            log.error("Configuración inválida: {}", e.getMessage());
+            System.exit(EXIT_INVALID_CONFIG);
         }
-        try (Connection connection = new DatabaseConnection(config).open()) {
-            System.out.println("Conexión a MySQL correcta. Puerto del servidor: " + config.getServerPort());
+    }
+
+    private static void checkDatabase(AppConfig config) {
+        try (Connection connection = new DatabaseConnection(config.getDatabaseSettings()).open()) {
+            log.info("Conexión a MySQL correcta. Puerto del servidor: {}", config.getServerPort());
         } catch (SQLException e) {
-            System.err.println("No se pudo conectar a MySQL (SQLState " + e.getSQLState() + "): " + e.getMessage());
-            System.exit(2);
+            log.error("No se pudo conectar a MySQL (SQLState {}): {}", e.getSQLState(), e.getMessage());
+            System.exit(EXIT_DATABASE_UNAVAILABLE);
         } finally {
             config.clearSecrets();
         }

@@ -1,6 +1,5 @@
 package mx.uv.fei.securevault.core.data;
 
-import mx.uv.fei.securevault.core.config.AppConfig;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -8,24 +7,34 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Properties;
 
+import mx.uv.fei.securevault.core.config.DatabaseSettings;
+
+
 public final class DatabaseConnection {
 
-    private final AppConfig config;
+    private static final String USER_PROPERTY = "user";
+    private static final String PASSWORD_PROPERTY = "password";
+    private static final char CLEARED_CHARACTER = '\0';
 
-    public DatabaseConnection(AppConfig config) {
-        this.config = config;
+    private final DatabaseSettings settings;
+
+    public DatabaseConnection(DatabaseSettings settings) {
+        this.settings = settings;
     }
 
     public Connection open() throws SQLException {
-        Properties properties = new Properties();
-        properties.setProperty("user", config.getDatabaseUser());
-        char[] password = config.copyDatabasePassword();
+        Properties credentials = new Properties();
+        char[] password = settings.copyPassword();
+        Connection connection;
         try {
-            properties.setProperty("password", new String(password));
-            return DriverManager.getConnection(config.getDatabaseUrl(), properties);
+            credentials.setProperty(USER_PROPERTY, settings.getUser());
+            credentials.setProperty(PASSWORD_PROPERTY, new String(password));
+            connection = DriverManager.getConnection(settings.getUrl(), credentials);
         } finally {
-            Arrays.fill(password, '\0');
-            properties.clear();
+            Arrays.fill(password, CLEARED_CHARACTER);
+            credentials.clear();
         }
+
+        return connection;
     }
 }
