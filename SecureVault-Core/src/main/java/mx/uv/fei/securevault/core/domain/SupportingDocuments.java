@@ -29,7 +29,7 @@ public final class SupportingDocuments {
             throw new IllegalArgumentException(INVALID_COUNT_MESSAGE);
         }
         List<SupportingDocument> copy = new ArrayList<>(documents);
-        if (copy.size() < DocumentIndex.FIRST || copy.size() > DocumentIndex.MAX_DOCUMENTS) {
+        if (copy.isEmpty() || copy.size() > DocumentIndex.MAX_DOCUMENTS) {
             throw new IllegalArgumentException(INVALID_COUNT_MESSAGE);
         }
         if (copy.contains(null)) {
