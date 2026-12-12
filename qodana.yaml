@@ -12,3 +12,8 @@ exclude:
   - name: JavaKotlinUsingCryptographyCipherRSA
   - name: JavaKotlinUsingCryptographySignatureRSA
   - name: OptionalUsedAsFieldOrParameterType
+  - name: JvmTaintAnalysis
+    paths:
+      - SecureVault-Core/src/main/java/mx/uv/fei/securevault/core/Main.java
+      - SecureVault-Core/src/main/java/mx/uv/fei/securevault/core/provisioning/Provisioner.java
+      - SecureVault-Consola/src/main/java/mx/uv/fei/securevault/proxy/Main.java

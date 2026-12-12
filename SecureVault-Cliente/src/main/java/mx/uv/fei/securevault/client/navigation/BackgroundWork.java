@@ -27,7 +27,7 @@ public final class BackgroundWork {
         };
         task.setOnSucceeded(event -> onSuccess.accept(task.getValue()));
         task.setOnFailed(event -> onFailure.accept(failureOf(task.getException())));
-        Thread thread = new Thread(task, THREAD_NAME);
+        Thread thread = new Thread(task::run, THREAD_NAME);
         thread.setDaemon(true);
         thread.start();
     }

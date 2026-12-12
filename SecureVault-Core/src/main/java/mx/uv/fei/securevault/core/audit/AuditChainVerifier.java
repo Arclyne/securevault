@@ -21,15 +21,8 @@ public final class AuditChainVerifier {
 
     public AuditVerification verifyFrom(String startHash, List<AuditLogRecord> records, Optional<String> anchorHash)
             throws GeneralSecurityException {
-        Optional<AuditVerification> firstBreak = findFirstBreak(startHash, records);
-        AuditVerification verification;
-        if (firstBreak.isPresent()) {
-            verification = firstBreak.get();
-        } else {
-            verification = AuditVerification.of(tailStatus(startHash, records, anchorHash));
-        }
-
-        return verification;
+        return findFirstBreak(startHash, records)
+                .orElseGet(() -> AuditVerification.of(tailStatus(startHash, records, anchorHash)));
     }
 
     private Optional<AuditVerification> findFirstBreak(String startHash, List<AuditLogRecord> records)
